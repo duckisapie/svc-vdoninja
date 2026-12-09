@@ -1,0 +1,88 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'maven-publish'
+}
+
+// Per-Minecraft-version dependency map. Supported: 26.3, 26.4
+def minecraftVersion = (project.findProperty('minecraft_version') ?: '26.4').toString()
+def fabricApiVersions = [
+		'26.3': '0.169.0+26.3',
+		'26.4': '0.169.3+26.4'
+]
+def simpleVoiceChatVersions = [
+		'26.3': 'fabric-2.6.27+26.3',
+		'26.4': 'fabric-2.6.27+26.4'
+]
+
+if (!fabricApiVersions.containsKey(minecraftVersion)) {
+	throw new GradleException("Unsupported minecraft_version '${minecraftVersion}'. Supported: ${fabricApiVersions.keySet()}")
+}
+
+def fabricApiVersion = fabricApiVersions[minecraftVersion]
+def svcVersion = simpleVoiceChatVersions[minecraftVersion]
+
+version = "${project.mod_version}+${minecraftVersion}"
+group = project.maven_group
+
+base {
+	archivesName = project.archive_base_name
+}
+
+repositories {
+	maven {
+		name = 'Modrinth'
+		url = 'https://api.modrinth.com/maven'
+		content {
+			includeGroup 'maven.modrinth'
+		}
+	}
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"svc-vdoninja" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${minecraftVersion}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+
+	modImplementation "maven.modrinth:simple-voice-chat:${svcVersion}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = Integer.parseInt(project.java_version)
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.toVersion(project.java_version)
+	targetCompatibility = JavaVersion.toVersion(project.java_version)
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_${project.base.archivesName.get()}" }
+	}
+}

@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "svc-vdoninja",
+	"version": "${version}",
+	"name": "SVC ⇄ VDO.Ninja Bridge",
+	"description": "Bridges Simple Voice Chat audio to and from a VDO.Ninja room. Streams your SVC microphone into your VDO.Ninja room and mirrors incoming VDO.Ninja audio back into SVC as a virtual microphone, with per-speaker display names on the HUD.",
+	"authors": [
+		"duckisapie"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.ducki.svcvdoninja.SvcVdoNinjaClient"
+		],
+		"voicechat": [
+			"dev.ducki.svcvdoninja.vdo.VdoVoicechatPlugin"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"fabric-api": "*",
+		"minecraft": ">=26.3 <26.5",
+		"java": ">=25",
+		"voicechat": "*"
+	}
+}
