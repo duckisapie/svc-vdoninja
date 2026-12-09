@@ -75,6 +75,10 @@ device is required — the "virtual microphone" is SVC's own
 
 Settings are stored per server in `config/svc-vdoninja.json`.
 
+## Mod Menu
+
+With [Mod Menu](https://modrinth.com/mod/mod-menu) installed, open **Mods → SVC ⇄ VDO.Ninja Bridge → Configure** (gear/config button) to get a settings screen. It edits the current (or last connected) server's entry when one is known, otherwise the global defaults. It has fields for the VDO.Ninja URL and display name, toggles for auto-open browser / mic-to-VDO / VDO-to-mic / speaker HUD (and per-server enable), and an **Open bridge page in browser** button.
+
 ## Building
 
 ```bash
