@@ -55,7 +55,7 @@ dependencies {
 
 	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
 
-	modImplementation "maven.modrinth:simple-voice-chat:${svcVersion}"
+	implementation "maven.modrinth:simple-voice-chat:${svcVersion}"
 }
 
 processResources {
