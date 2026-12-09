@@ -16,9 +16,9 @@ public final class VdoCommands {
 
 	public static void register() {
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
-				literal("vdoninja")
-						.then(literal("url")
-								.then(argument("url", StringArgumentType.greedyString()).executes(context -> {
+				ClientCommands.literal("vdoninja")
+						.then(ClientCommands.literal("url")
+								.then(ClientCommands.argument("url", StringArgumentType.greedyString()).executes(context -> {
 									String url = StringArgumentType.getString(context, "url").trim();
 									entry(context).vdoUrl = url;
 									ModConfig.get().save();
@@ -26,8 +26,8 @@ public final class VdoCommands {
 									feedback(context, "VDO.Ninja URL set for this server.");
 									return 1;
 								})))
-						.then(literal("name")
-								.then(argument("name", StringArgumentType.greedyString()).executes(context -> {
+						.then(ClientCommands.literal("name")
+								.then(ClientCommands.argument("name", StringArgumentType.greedyString()).executes(context -> {
 									String name = StringArgumentType.getString(context, "name").trim();
 									entry(context).displayName = name;
 									ModConfig.get().save();
@@ -35,14 +35,14 @@ public final class VdoCommands {
 									feedback(context, "VDO.Ninja display name set to '" + name + "'.");
 									return 1;
 								})))
-						.then(literal("open").executes(context -> {
+						.then(ClientCommands.literal("open").executes(context -> {
 							boolean ok = BridgeManager.get().openBridge();
 							feedback(context, ok
 									? "Bridge page opened in your browser."
 									: "Could not open the bridge page - see the log for the URL.");
 							return ok ? 1 : 0;
 						}))
-						.then(literal("toggle").executes(context -> {
+						.then(ClientCommands.literal("toggle").executes(context -> {
 							ModConfig.ServerEntry entry = entry(context);
 							entry.enabled = !entry.enabled;
 							ModConfig.get().save();
@@ -52,7 +52,7 @@ public final class VdoCommands {
 									: "VDO.Ninja bridge disabled for this server.");
 							return 1;
 						}))
-						.then(literal("status").executes(context -> {
+						.then(ClientCommands.literal("status").executes(context -> {
 							ModConfig.ServerEntry entry = ModConfig.get().effective(ServerNames.currentServer());
 							BridgeManager manager = BridgeManager.get();
 							feedback(context, "Server: " + manager.getCurrentServer());
