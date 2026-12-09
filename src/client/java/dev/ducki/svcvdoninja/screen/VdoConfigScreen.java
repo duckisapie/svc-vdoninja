@@ -3,7 +3,6 @@ package dev.ducki.svcvdoninja.screen;
 import dev.ducki.svcvdoninja.bridge.BridgeManager;
 import dev.ducki.svcvdoninja.config.ModConfig;
 import dev.ducki.svcvdoninja.vdo.ServerNames;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -137,12 +136,6 @@ public class VdoConfigScreen extends Screen {
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-		this.renderBackground(graphics, mouseX, mouseY, partialTick);
-		super.render(graphics, mouseX, mouseY, partialTick);
-	}
-
-	@Override
 	public void onClose() {
 		ModConfig config = ModConfig.get();
 		if (this.perServer) {
@@ -157,6 +150,6 @@ public class VdoConfigScreen extends Screen {
 			d.hud = this.draft.hud;
 		}
 		config.save();
-		this.minecraft.setScreen(this.parent);
+		this.minecraft.gui.setScreen(this.parent);
 	}
 }
