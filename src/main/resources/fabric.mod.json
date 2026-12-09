@@ -3,6 +3,7 @@
 	"id": "svc-vdoninja",
 	"version": "${version}",
 	"name": "SVC ⇄ VDO.Ninja Bridge",
+	"icon": "assets/svcvdoninja/icon.png",
 	"description": "Bridges Simple Voice Chat audio to and from a VDO.Ninja room. Streams your SVC microphone into your VDO.Ninja room and mirrors incoming VDO.Ninja audio back into SVC as a virtual microphone, with per-speaker display names on the HUD.",
 	"authors": [
 		"duckisapie"

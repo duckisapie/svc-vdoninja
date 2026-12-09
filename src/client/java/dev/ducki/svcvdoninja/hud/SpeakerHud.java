@@ -15,6 +15,10 @@ import java.util.List;
 /**
  * Shows the VDO.Ninja participants that are currently talking, using their
  * VDO.Ninja display names (stream labels).
+ * <p>
+ * Implements both the 26.3 ({@code extractRenderState(GuiGraphicsExtractor,
+ * DeltaTracker)}) and 26.4 ({@code extractRenderState(GuiGraphicsExtractor)})
+ * signatures so one source tree compiles against both game versions.
  */
 public class SpeakerHud implements HudElement {
 	private static final Identifier ID = Identifier.fromNamespaceAndPath("svc-vdoninja", "speakers");
@@ -24,12 +28,15 @@ public class SpeakerHud implements HudElement {
 		HudElementRegistry.addLast(ID, new SpeakerHud());
 	}
 
-	@Override
-	public void update(DeltaTracker deltaTracker) {
+	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+		render(graphics);
 	}
 
-	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		render(graphics);
+	}
+
+	private void render(GuiGraphicsExtractor graphics) {
 		if (!ModConfig.get().effective(BridgeManager.get().getCurrentServer()).hud) {
 			return;
 		}
@@ -39,10 +46,10 @@ public class SpeakerHud implements HudElement {
 		}
 		Minecraft client = Minecraft.getInstance();
 		int y = 4;
-		graphics.drawString(client.font, "VDO.Ninja:", 4, y, COLOR);
+		graphics.text(client.font, "VDO.Ninja:", 4, y, COLOR);
 		y += 10;
 		for (VdoSpeaker speaker : talking) {
-			graphics.drawString(client.font, speaker.name + " is talking", 4, y, COLOR);
+			graphics.text(client.font, speaker.name + " is talking", 4, y, COLOR);
 			y += 10;
 			if (y > 120) {
 				break;

@@ -5,11 +5,9 @@ import dev.ducki.svcvdoninja.bridge.BridgeManager;
 import dev.ducki.svcvdoninja.config.ModConfig;
 import dev.ducki.svcvdoninja.vdo.ServerNames;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.network.chat.Component;
-
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
 
 public final class VdoCommands {
 
@@ -18,49 +16,49 @@ public final class VdoCommands {
 
 	public static void register() {
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
-				literal("vdoninja")
-						.then(literal("url")
-								.then(argument("url", StringArgumentType.greedyString()).executes(context -> {
+				ClientCommands.literal("vdoninja")
+						.then(ClientCommands.literal("url")
+								.then(ClientCommands.argument("url", StringArgumentType.greedyString()).executes(context -> {
 									String url = StringArgumentType.getString(context, "url").trim();
-									entry(context).vdoUrl = url;
+									entry(context.getSource()).vdoUrl = url;
 									ModConfig.get().save();
-									refresh(context);
-									feedback(context, "VDO.Ninja URL set for this server.");
+									refresh(context.getSource());
+									feedback(context.getSource(), "VDO.Ninja URL set for this server.");
 									return 1;
 								})))
-						.then(literal("name")
-								.then(argument("name", StringArgumentType.greedyString()).executes(context -> {
+						.then(ClientCommands.literal("name")
+								.then(ClientCommands.argument("name", StringArgumentType.greedyString()).executes(context -> {
 									String name = StringArgumentType.getString(context, "name").trim();
-									entry(context).displayName = name;
+									entry(context.getSource()).displayName = name;
 									ModConfig.get().save();
-									refresh(context);
-									feedback(context, "VDO.Ninja display name set to '" + name + "'.");
+									refresh(context.getSource());
+									feedback(context.getSource(), "VDO.Ninja display name set to '" + name + "'.");
 									return 1;
 								})))
-						.then(literal("open").executes(context -> {
+						.then(ClientCommands.literal("open").executes(context -> {
 							boolean ok = BridgeManager.get().openBridge();
-							feedback(context, ok
+							feedback(context.getSource(), ok
 									? "Bridge page opened in your browser."
 									: "Could not open the bridge page - see the log for the URL.");
 							return ok ? 1 : 0;
 						}))
-						.then(literal("toggle").executes(context -> {
-							ModConfig.ServerEntry entry = entry(context);
+						.then(ClientCommands.literal("toggle").executes(context -> {
+							ModConfig.ServerEntry entry = entry(context.getSource());
 							entry.enabled = !entry.enabled;
 							ModConfig.get().save();
-							refresh(context);
-							feedback(context, entry.enabled
+							refresh(context.getSource());
+							feedback(context.getSource(), entry.enabled
 									? "VDO.Ninja bridge enabled for this server."
 									: "VDO.Ninja bridge disabled for this server.");
 							return 1;
 						}))
-						.then(literal("status").executes(context -> {
+						.then(ClientCommands.literal("status").executes(context -> {
 							ModConfig.ServerEntry entry = ModConfig.get().effective(ServerNames.currentServer());
 							BridgeManager manager = BridgeManager.get();
-							feedback(context, "Server: " + manager.getCurrentServer());
-							feedback(context, "VDO.Ninja URL: " + (entry.vdoUrl.isBlank() ? "<not set>" : entry.vdoUrl));
-							feedback(context, "Enabled: " + entry.enabled + ", auto-open: " + entry.autoOpen);
-							feedback(context, "Bridge page: " + (manager.isBridgePageConnected() ? "connected" : "not connected")
+							feedback(context.getSource(), "Server: " + manager.getCurrentServer());
+							feedback(context.getSource(), "VDO.Ninja URL: " + (entry.vdoUrl.isBlank() ? "<not set>" : entry.vdoUrl));
+							feedback(context.getSource(), "Enabled: " + entry.enabled + ", auto-open: " + entry.autoOpen);
+							feedback(context.getSource(), "Bridge page: " + (manager.isBridgePageConnected() ? "connected" : "not connected")
 									+ ", joined: " + manager.isVdoJoined());
 							return 1;
 						}))

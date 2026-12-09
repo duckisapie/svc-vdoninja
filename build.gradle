@@ -55,7 +55,7 @@ dependencies {
 
 	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
 
-	modImplementation "maven.modrinth:simple-voice-chat:${svcVersion}"
+	implementation "maven.modrinth:simple-voice-chat:${svcVersion}"
 }
 
 processResources {
@@ -79,10 +79,9 @@ java {
 }
 
 jar {
-	def projectName = project.name
-	inputs.property "projectName", projectName
+	def archiveName = project.base.archivesName.get()
 
 	from("LICENSE") {
-		rename { "${it}_${project.base.archivesName.get()}" }
+		rename { "${it}_${archiveName}" }
 	}
 }
