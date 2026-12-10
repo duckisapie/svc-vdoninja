@@ -1,16 +1,31 @@
 /* SVC <-> VDO.Ninja bridge page. Runs in the player's browser and talks to
  * the mod over a local WebSocket. VDO.Ninja connectivity uses the official
- * VDO.Ninja SDK (@vdoninja/sdk). */
+ * VDO.Ninja SDK (@vdoninja/sdk).
+ *
+ * Two modes (decided by the mod via the "init" message):
+ *  - setup: first run for this server. Shows the settings card and an embed
+ *    of the VDO.Ninja room. Parsed connection details (room, stream IDs,
+ *    passwords, display name) are saved as a snapshot. Clicking "I've joined"
+ *    confirms the snapshot and starts the audio bridge.
+ *  - auto: setup already done. Connects immediately from the saved snapshot
+ *    with no clicks; the settings card stays hidden until requested.
+ */
 
 "use strict";
 
 const els = {
 	vdoUrl: document.getElementById("vdoUrl"),
+	roomPassword: document.getElementById("roomPassword"),
 	displayName: document.getElementById("displayName"),
 	micToVdo: document.getElementById("micToVdo"),
 	vdoToMic: document.getElementById("vdoToMic"),
 	save: document.getElementById("save"),
 	join: document.getElementById("join"),
+	toggleSettings: document.getElementById("toggleSettings"),
+	settingsCard: document.getElementById("settingsCard"),
+	embedCard: document.getElementById("embedCard"),
+	embed: document.getElementById("vdoEmbed"),
+	modeNote: document.getElementById("modeNote"),
 	speakers: document.getElementById("speakers"),
 	stWs: document.getElementById("stWs"),
 	stSdk: document.getElementById("stSdk"),
@@ -26,6 +41,8 @@ const state = {
 	streamId: null,
 	vdo: null,
 	joined: false,
+	mode: "setup",
+	snapshot: { room: "", push: "", view: "", password: "", hashedPw: "", wss: "", setupDone: false },
 	config: { vdoUrl: "", displayName: "", micToVdo: true, vdoToMic: true },
 	// Outgoing SVC mic samples (Int16) waiting to be published.
 	micQueue: [],
@@ -74,10 +91,27 @@ function handleMessage(msg) {
 			state.config.displayName = msg.displayName || "";
 			state.config.micToVdo = msg.micToVdo !== false;
 			state.config.vdoToMic = msg.vdoToMic !== false;
+			state.snapshot.room = msg.room || "";
+			state.snapshot.push = msg.push || "";
+			state.snapshot.view = msg.view || "";
+			state.snapshot.password = msg.password || "";
+			state.snapshot.hashedPw = msg.hashedPw || "";
+			state.snapshot.wss = msg.wss || "";
+			state.snapshot.setupDone = msg.setupDone === true;
+			state.mode = state.snapshot.setupDone ? "auto" : "setup";
+
 			if (!els.vdoUrl.value) els.vdoUrl.value = state.config.vdoUrl;
 			if (!els.displayName.value) els.displayName.value = state.config.displayName;
+			if (!els.roomPassword.value) els.roomPassword.value = state.snapshot.password;
 			els.micToVdo.checked = state.config.micToVdo;
 			els.vdoToMic.checked = state.config.vdoToMic;
+
+			applyMode();
+			updateEmbed();
+
+			if (state.mode === "auto") {
+				autoJoin();
+			}
 			break;
 		case "ping":
 			// keepalive from the mod; nothing to do
@@ -98,11 +132,7 @@ function setStatus(el, ok, text) {
 	el.className = ok ? "ok" : "bad";
 }
 
-// ---------------------------------------------------------------------------
-// Settings UI
-// ---------------------------------------------------------------------------
-
-els.save.addEventListener("click", () => {
+function sendConfig() {
 	send({
 		type: "config",
 		vdoUrl: els.vdoUrl.value.trim(),
@@ -110,40 +140,190 @@ els.save.addEventListener("click", () => {
 		micToVdo: els.micToVdo.checked,
 		vdoToMic: els.vdoToMic.checked,
 	});
+}
+
+// ---------------------------------------------------------------------------
+// Modes
+// ---------------------------------------------------------------------------
+
+function applyMode() {
+	if (state.mode === "auto") {
+		els.settingsCard.classList.add("hidden");
+		els.embedCard.classList.add("hidden");
+		els.join.classList.add("hidden");
+		els.toggleSettings.classList.remove("hidden");
+		els.toggleSettings.textContent = "Settings";
+		els.modeNote.innerHTML = "Setup already done for this server - the bridge connects automatically. Keep this tab open while you play.";
+	} else {
+		els.settingsCard.classList.remove("hidden");
+		els.join.classList.remove("hidden");
+		els.toggleSettings.classList.add("hidden");
+	}
+}
+
+els.toggleSettings.addEventListener("click", () => {
+	const hidden = els.settingsCard.classList.toggle("hidden");
+	const embedHidden = els.embedCard.classList.toggle("hidden");
+	els.toggleSettings.textContent = hidden ? "Settings" : "Hide settings";
+	if (!embedHidden) updateEmbed();
+});
+
+function updateEmbed() {
+	const url = els.vdoUrl.value.trim() || state.config.vdoUrl;
+	if (url && !els.embedCard.classList.contains("hidden")) {
+		if (els.embed.src !== url) {
+			els.embed.src = url;
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Settings UI
+// ---------------------------------------------------------------------------
+
+els.save.addEventListener("click", () => {
+	sendConfig();
+	syncSnapshot();
 	els.save.textContent = "Saved!";
 	setTimeout(() => (els.save.textContent = "Save settings"), 1500);
 });
 
+// Re-parse and re-save the snapshot whenever the link or password changes.
+let urlDebounce = null;
+els.vdoUrl.addEventListener("input", () => {
+	clearTimeout(urlDebounce);
+	urlDebounce = setTimeout(() => {
+		syncSnapshot();
+		updateEmbed();
+	}, 600);
+});
+els.vdoUrl.addEventListener("change", () => {
+	syncSnapshot();
+	updateEmbed();
+});
+els.roomPassword.addEventListener("change", syncSnapshot);
+els.displayName.addEventListener("change", sendConfig);
+
 // ---------------------------------------------------------------------------
-// VDO.Ninja room parsing
+// VDO.Ninja link parsing (vdo.ninja, invite.cam and other mirrors)
 // ---------------------------------------------------------------------------
 
-function parseVdoUrl(rawUrl) {
-	const url = (rawUrl || "").trim();
+function normalizeUrl(rawUrl) {
+	let url = (rawUrl || "").trim();
 	if (!url) {
 		throw new Error("No VDO.Ninja URL set - save your settings first.");
 	}
+	if (!/^https?:\/\//i.test(url) && !/^wss?:\/\//i.test(url)) {
+		url = "https://" + url;
+	}
+	return url;
+}
+
+function parseVdoUrl(rawUrl) {
 	let parsed;
 	try {
-		parsed = new URL(url);
+		parsed = new URL(normalizeUrl(rawUrl));
 	} catch (e) {
 		throw new Error("That VDO.Ninja URL is not valid.");
 	}
 	const params = parsed.searchParams;
 	const room = params.get("room") || params.get("r") || "";
-	const password = params.get("password") || params.get("pw") || "";
-	const push = params.get("push") || params.get("p") || "";
-	const view = params.get("view") || params.get("v") || "";
+	const password = params.get("password") || params.get("pw") || params.get("pass") || "";
+	const hashedPw = params.get("hashedpw") || params.get("hpw") || "";
+	const push = params.get("push") || params.get("p") || params.get("pushid") || "";
+	const view = params.get("view") || params.get("v") || params.get("viewid") || "";
 	let wss = params.get("wss2") || params.get("wss") || "";
 	if (wss && !wss.startsWith("wss://") && !wss.startsWith("ws://")) {
 		wss = "wss://" + wss;
 	}
-	if (!room && !view && !push) {
+	// Obfuscated/path-style links like https://invite.cam/abcd1234
+	let pathRoom = room;
+	if (!pathRoom && !push && !view) {
+		const segment = parsed.pathname.replace(/^\/+|\/+$/g, "");
+		if (segment && !segment.includes(".") && segment.length <= 64) {
+			pathRoom = segment;
+		}
+	}
+	if (!pathRoom && !view && !push) {
 		throw new Error("The VDO.Ninja URL has no room, push or view ID. " +
 			"Use a link like https://vdo.ninja/?room=myroom&push=mystream");
 	}
-	return { url: parsed, room, password, push, view, wss };
+	return { room: pathRoom, password, hashedPw, push, view, wss };
 }
+
+function manualPassword() {
+	return els.roomPassword.value.trim();
+}
+
+/**
+ * Parses the URL field (falling back to the saved snapshot) and sends the
+ * parsed connection details to the mod so they persist as the per-server
+ * snapshot. Returns the parsed target, or null if nothing usable is set.
+ */
+function syncSnapshot() {
+	let target = null;
+	try {
+		target = parseVdoUrl(els.vdoUrl.value);
+	} catch (e) {
+		if (state.snapshot.room || state.snapshot.push || state.snapshot.view) {
+			target = { ...state.snapshot };
+		} else {
+			return null;
+		}
+	}
+	target.password = manualPassword() || target.password;
+	state.snapshot.room = target.room || "";
+	state.snapshot.push = target.push || "";
+	state.snapshot.view = target.view || "";
+	state.snapshot.password = target.password || "";
+	state.snapshot.hashedPw = target.hashedPw || "";
+	state.snapshot.wss = target.wss || "";
+	send({
+		type: "snapshot",
+		room: state.snapshot.room,
+		push: state.snapshot.push,
+		view: state.snapshot.view,
+		password: state.snapshot.password,
+		hashedPw: state.snapshot.hashedPw,
+		wss: state.snapshot.wss,
+	});
+	return target;
+}
+
+/**
+ * Best-effort scan of the embedded VDO.Ninja page via postMessage. The
+ * iframe API posts state objects; anything useful (room/stream IDs, display
+ * name) that we do not have yet is folded into the snapshot.
+ */
+window.addEventListener("message", (event) => {
+	const data = event.data;
+	if (!data || typeof data !== "object") return;
+	let touched = false;
+	if (typeof data.roomID === "string" && data.roomID && !state.snapshot.room) {
+		state.snapshot.room = data.roomID;
+		touched = true;
+	}
+	if (typeof data.streamID === "string" && data.streamID && !state.snapshot.push) {
+		state.snapshot.push = data.streamID;
+		touched = true;
+	}
+	const label = data.label || data.displayName;
+	if (typeof label === "string" && label.trim() && !els.displayName.value.trim()) {
+		els.displayName.value = label.trim();
+		sendConfig();
+	}
+	if (touched) {
+		send({
+			type: "snapshot",
+			room: state.snapshot.room,
+			push: state.snapshot.push,
+			view: state.snapshot.view,
+			password: state.snapshot.password,
+			hashedPw: state.snapshot.hashedPw,
+			wss: state.snapshot.wss,
+		});
+	}
+});
 
 // ---------------------------------------------------------------------------
 // Join flow: signaling, publish (SVC mic), subscribe (virtual microphone)
@@ -151,6 +331,28 @@ function parseVdoUrl(rawUrl) {
 
 function sdkReady() {
 	return typeof VDONinjaSDK !== "undefined";
+}
+
+function currentTarget() {
+	// Prefer the saved snapshot (from the initial setup), fall back to parsing
+	// the URL field. Manual password always wins.
+	if (state.snapshot.room || state.snapshot.push || state.snapshot.view) {
+		return {
+			room: state.snapshot.room,
+			password: manualPassword() || state.snapshot.password,
+			hashedPw: state.snapshot.hashedPw,
+			push: state.snapshot.push,
+			view: state.snapshot.view,
+			wss: state.snapshot.wss,
+		};
+	}
+	const target = parseVdoUrl(els.vdoUrl.value);
+	target.password = manualPassword() || target.password;
+	return target;
+}
+
+function hasConnectionTarget(target) {
+	return Boolean(target && (target.room || target.push || target.view));
 }
 
 async function join() {
@@ -164,9 +366,13 @@ async function join() {
 	}
 	let target;
 	try {
-		target = parseVdoUrl(els.vdoUrl.value);
+		target = currentTarget();
 	} catch (e) {
-		alert(e.message);
+		setStatus(els.stSig, false, e.message);
+		return;
+	}
+	if (!hasConnectionTarget(target)) {
+		setStatus(els.stSig, false, "no room/push ID configured");
 		return;
 	}
 
@@ -174,7 +380,7 @@ async function join() {
 		state.audioCtx = new AudioContext({ sampleRate: state.sampleRate });
 		await state.audioCtx.resume();
 	} catch (e) {
-		alert("Could not start audio: " + e.message);
+		setStatus(els.stSig, false, "audio error: " + e.message);
 		return;
 	}
 
@@ -195,7 +401,12 @@ async function join() {
 		setStatus(els.stSig, false, "failed: " + e.message);
 		return;
 	}
-	setStatus(els.stSig, true, target.room ? `room: ${target.room}` : "direct stream");
+	if (target.room) {
+		const pwNote = target.password ? "" : (target.hashedPw ? " (link has hashed password)" : "");
+		setStatus(els.stSig, true, `room: ${target.room}${pwNote}`);
+	} else {
+		setStatus(els.stSig, true, "direct stream");
+	}
 
 	// Track incoming VDO.Ninja audio -> virtual microphone mix + talking state.
 	state.vdo.addEventListener("track", (event) => onPeerTrack(event, target));
@@ -254,7 +465,7 @@ async function join() {
 
 function leave() {
 	state.joined = false;
-	els.join.textContent = "I've joined";
+	els.join.textContent = state.mode === "auto" ? "Reconnect" : "I've joined";
 	els.join.classList.remove("active");
 	try {
 		if (state.vdo) state.vdo.disconnect();
@@ -269,7 +480,29 @@ function leave() {
 	renderSpeakers();
 }
 
-els.join.addEventListener("click", join);
+els.join.addEventListener("click", async () => {
+	if (state.mode === "setup" && !state.joined) {
+		// Confirm the one-time setup: persist the snapshot, then bridge audio.
+		const target = syncSnapshot();
+		if (!hasConnectionTarget(target)) {
+			alert("Please paste a valid VDO.Ninja room link first.");
+			return;
+		}
+		send({ type: "setupDone" });
+	}
+	await join();
+});
+
+function autoJoin() {
+	if (!hasConnectionTarget(state.snapshot)) {
+		// Snapshot is empty (e.g. URL set but setup never finished) - fall
+		// back to the setup flow.
+		state.mode = "setup";
+		applyMode();
+		return;
+	}
+	join();
+}
 
 // ---------------------------------------------------------------------------
 // Incoming peers: mix into the virtual microphone + talking detection

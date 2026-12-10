@@ -20,10 +20,14 @@ public final class VdoCommands {
 						.then(ClientCommands.literal("url")
 								.then(ClientCommands.argument("url", StringArgumentType.greedyString()).executes(context -> {
 									String url = StringArgumentType.getString(context, "url").trim();
-									entry(context.getSource()).vdoUrl = url;
+									ModConfig.ServerEntry entry = entry(context.getSource());
+									if (!url.equals(entry.vdoUrl)) {
+										ModConfig.resetSnapshot(entry);
+									}
+									entry.vdoUrl = url;
 									ModConfig.get().save();
 									refresh(context.getSource());
-									feedback(context.getSource(), "VDO.Ninja URL set for this server.");
+									feedback(context.getSource(), "VDO.Ninja URL set for this server. Open the bridge to run setup.");
 									return 1;
 								})))
 						.then(ClientCommands.literal("name")
