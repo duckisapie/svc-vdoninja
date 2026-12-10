@@ -1,0 +1,82 @@
+plugins {
+	id 'java'
+}
+
+// Paper/Spigot companion of the client mod. Registers the shared Simple
+// Voice Chat plugin (see common/src/main/java) through Simple Voice Chat's
+// BukkitVoicechatService, creating the voice group that mirrors the
+// VDO.Ninja room's group.
+
+def minecraftVersion = (project.findProperty('minecraft_version') ?: '26.4').toString()
+def paperApiVersions = [
+		'26.3': '26.3.build.272-stable',
+		'26.4': '26.4.build.58-alpha'
+]
+
+if (!paperApiVersions.containsKey(minecraftVersion)) {
+	throw new GradleException("Unsupported minecraft_version '${minecraftVersion}'. Supported: ${paperApiVersions.keySet()}")
+}
+
+version = "${project.mod_version}+${minecraftVersion}"
+group = project.maven_group
+
+base {
+	archivesName = 'svc-vdoninja-paper'
+}
+
+repositories {
+	mavenCentral()
+	maven {
+		name = 'Paper'
+		url = 'https://repo.papermc.io/repository/maven-public/'
+	}
+	maven {
+		name = 'Henkelmax'
+		url = 'https://maven.maxhenkel.de/repository/public'
+	}
+}
+
+dependencies {
+	compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.27'
+	compileOnly "io.papermc.paper:paper-api:${paperApiVersions[minecraftVersion]}"
+}
+
+// The platform-independent voice chat plugin (group creation + config)
+// lives in common/src/main/java and is shared with the Fabric server mod.
+sourceSets {
+	main {
+		java {
+			srcDir rootProject.file('common/src/main/java')
+		}
+	}
+}
+
+processResources {
+	def version = project.version
+	def mcVersion = minecraftVersion
+	inputs.property "version", version
+	inputs.property "minecraft_version", mcVersion
+
+	filesMatching("plugin.yml") {
+		expand "version": version, "minecraft_version": mcVersion
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = Integer.parseInt(project.java_version)
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.toVersion(project.java_version)
+	targetCompatibility = JavaVersion.toVersion(project.java_version)
+}
+
+jar {
+	def archiveName = project.base.archivesName.get()
+
+	from(rootProject.file("LICENSE")) {
+		rename { "${it}_${archiveName}" }
+	}
+}

@@ -26,3 +26,4 @@ jobs:
           path: |
             build/libs/*.jar
             server/build/libs/*.jar
+            paper/build/libs/*.jar

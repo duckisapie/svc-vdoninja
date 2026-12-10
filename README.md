@@ -118,7 +118,7 @@ With [Mod Menu](https://modrinth.com/mod/mod-menu) installed, open **Mods → SV
 ./gradlew build -Pminecraft_version=26.3
 ```
 
-Jars land in `build/libs/` (client mod) and `server/build/libs/` (server plugin). Requires Java 25.
+Jars land in `build/libs/` (client mod), `server/build/libs/` (Fabric server plugin) and `paper/build/libs/` (Paper plugin). Requires Java 25.
 
 ## Groups
 
@@ -128,11 +128,16 @@ VDO.Ninja's sub-groups (`&group=`) let a room be split so that grouped guests on
 - **Audio isolation:** when a group is active, the bridge only mixes audio from peers that announced that same group; peers that are in another VDO.Ninja group are listed on the HUD but kept out of your virtual microphone. Ungrouped guests stay audible, matching VDO.Ninja's default handling of guests without a group.
 - **Cross-group audio** (`&groupaudio`) and other VDO.Ninja group settings keep working for the human participants in the room.
 
-## Server plugin (`svc-vdoninja-server`)
+## The VDO.Ninja room as an SVC group (server plugin)
 
-Drop `svc-vdoninja-server-<version>.jar` into the **server's** `mods/` folder (together with Simple Voice Chat). It creates and manages a persistent Simple Voice Chat group - named `VDO.Ninja` by default - so the Minecraft side of the bridge has a real voice group to live in. Players who join that group share one voice channel with the VDO.Ninja room's group of the same name.
+The VDO.Ninja room is backed by a **real Simple Voice Chat group**: install one of the server-side companions and it creates and manages a persistent SVC group - named `VDO.Ninja` by default. The client bridge automatically follows your current voice group, so as soon as you are in that group the bridge joins the VDO.Ninja room under the same group name, everyone in the group shares one voice channel with the VDO room, and the VDO audio stays inside the group instead of being proximity audio.
 
-Config lives in `config/svc-vdoninja-server.json`:
+Two flavors (same plugin logic, same config):
+
+- **Fabric servers:** drop `svc-vdoninja-server-<version>.jar` into the server's `mods/` folder (together with Simple Voice Chat).
+- **Paper/Spigot servers:** drop `svc-vdoninja-paper-<version>.jar` into the server's `plugins/` folder (together with the Simple Voice Chat plugin). It registers with Simple Voice Chat through its `BukkitVoicechatService` and creates the group when the voice server starts.
+
+Config lives in `config/svc-vdoninja-server.json` (created for you, same on both):
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -141,7 +146,7 @@ Config lives in `config/svc-vdoninja-server.json`:
 | `hidden` | `false` | Hide the group from the voice chat group list |
 | `autoJoin` | `false` | Automatically move every joining player into the group |
 
-The plugin needs no configuration to work: install it, and the group exists. The client mod then automatically joins the VDO.Ninja room as that group (see [Groups](#groups)).
+The plugin needs no configuration to work: install it, and the group exists. The client mod then automatically follows that group (see [Groups](#groups)). If you want every joining player dropped straight into the group, set `autoJoin` to `true`.
 
 ## Notes and limitations
 

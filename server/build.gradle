@@ -34,6 +34,16 @@ repositories {
 	}
 }
 
+// The platform-independent voice chat plugin (group creation + config)
+// lives in common/src/main/java and is shared with the Paper plugin.
+sourceSets {
+	main {
+		java {
+			srcDir rootProject.file('common/src/main/java')
+		}
+	}
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${minecraftVersion}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
