@@ -125,6 +125,10 @@ public class VdoConfigScreen extends Screen {
 		return value == null ? "" : value;
 	}
 
+	private static String safe(String value) {
+		return value == null ? "" : value;
+	}
+
 	private static void copyInto(ModConfig.ServerEntry from, ModConfig.ServerEntry to) {
 		to.vdoUrl = from.vdoUrl;
 		to.displayName = from.displayName;
@@ -139,7 +143,12 @@ public class VdoConfigScreen extends Screen {
 	public void onClose() {
 		ModConfig config = ModConfig.get();
 		if (this.perServer) {
-			copyInto(this.draft, config.entryFor(this.serverAddress));
+			ModConfig.ServerEntry target = config.entryFor(this.serverAddress);
+			boolean urlChanged = !safe(this.draft.vdoUrl).equals(safe(target.vdoUrl));
+			copyInto(this.draft, target);
+			if (urlChanged) {
+				ModConfig.resetSnapshot(target);
+			}
 		} else {
 			ModConfig.Defaults d = config.defaults;
 			d.vdoUrl = this.draft.vdoUrl;

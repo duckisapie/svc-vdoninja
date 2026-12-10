@@ -47,21 +47,41 @@ SVC's mic, and returns the room's mixed audio to the mod. No OS virtual audio
 device is required — the "virtual microphone" is SVC's own
 `MergeClientSoundEvent` hook.
 
-## Setup
+## Setup (one time per server)
 
 1. Install the mod together with [Simple Voice Chat](https://modrinth.com/mod/simple-voice-chat)
    and [Fabric API](https://modrinth.com/mod/fabric-api).
 2. Join the server you want to bridge. If the server has a VDO.Ninja URL
    configured and auto-open is enabled, the bridge page opens automatically;
    otherwise run `/vdoninja open`.
-3. On the bridge page:
-   - paste your **VDO.Ninja URL** (a room link like
-     `https://vdo.ninja/?room=myroom&push=mystream`, or your director link),
+3. On the bridge page (setup mode):
+   - paste your **VDO.Ninja URL** — a room link like
+     `https://vdo.ninja/?room=myroom&push=mystream`, your director link, or an
+     obfuscated link such as `https://invite.cam/...` —
+   - if the room is password protected and the link does not already contain
+     the password, type it into the **room password** field,
    - set your **display name** (this is what VDO.Ninja shows for you),
-   - click **Save settings**, then **I've joined**.
+   - an **embed of the VDO.Ninja room** is shown below so you can set the room
+     up without leaving the page; the page also scans it and saves whatever
+     connection details it can (room ID, stream ID, display name),
+   - the parsed details (room, stream IDs, password, display name) are saved
+     as a **snapshot** for this server,
+   - click **I've joined** to confirm the snapshot and start the bridge.
 4. Keep the tab open while you play. Everyone in the VDO.Ninja room is now
    audible to other Minecraft players through your microphone, and their
    names light up on the HUD while they talk.
+
+## Every other time you join
+
+Once setup is done for a server, that's it. Any time you boot up the game and
+join that server, the bridge page opens (if auto-open is on) and connects
+immediately from the saved snapshot — same room, same password, same display
+name, same stream ID. No setup, no buttons; the page just shows connection
+status and who is speaking. You can close the setup stuff entirely and only
+keep the small status tab open while playing. If you need to change something
+(the VDO.Ninja link, password or name), open **Settings** on the bridge page
+or the Mod Menu config screen — changing the URL resets the snapshot and setup
+runs again.
 
 ## Commands
 
@@ -94,9 +114,17 @@ Jars land in `build/libs/`. Requires Java 25.
   so it transmits only while your SVC mic is live (voice activation triggered
   or push-to-talk held). This is by design — it keeps SVC's moderation,
   muting and group behavior in control.
-- The bridge page must stay open (and unmuted by the browser) while playing.
+- The bridge page must stay open (and unmuted by the browser) while playing —
+  the WebRTC audio path runs in that tab. Setup, however, only happens once
+  per server; after that the tab is a small status page that connects on its
+  own.
 - The page loads the VDO.Ninja SDK from a CDN; a local copy of the room URL
   still works while the tab is open.
+- Password-protected rooms are supported: if the link carries the password
+  (`&password=`/`&pw=`) it is saved in the snapshot automatically; otherwise
+  type it into the room password field during setup. Links that only contain
+  a pre-hashed password (`&hashedpw=`) are stored as-is, but the room
+  password field is the reliable way to join those rooms.
 - Audio is 48 kHz mono, 20 ms frames, matching SVC's codec frame size.
 - The local bridge server listens on `127.0.0.1` only and is started only
   when the bridge is used.

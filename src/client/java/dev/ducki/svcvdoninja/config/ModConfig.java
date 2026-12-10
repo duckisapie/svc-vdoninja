@@ -37,6 +37,13 @@ public class ModConfig {
 		public boolean micToVdo = true;
 		public boolean vdoToMic = true;
 		public boolean hud = true;
+		public boolean setupDone = false;
+		public String vdoRoom = "";
+		public String vdoPush = "";
+		public String vdoView = "";
+		public String vdoPassword = "";
+		public String vdoHashedPw = "";
+		public String vdoWss = "";
 	}
 
 	private static ModConfig instance;
@@ -101,6 +108,13 @@ public class ModConfig {
 			effective.micToVdo = entry.micToVdo;
 			effective.vdoToMic = entry.vdoToMic;
 			effective.hud = entry.hud;
+			effective.setupDone = entry.setupDone;
+			effective.vdoRoom = entry.vdoRoom;
+			effective.vdoPush = entry.vdoPush;
+			effective.vdoView = entry.vdoView;
+			effective.vdoPassword = entry.vdoPassword;
+			effective.vdoHashedPw = entry.vdoHashedPw;
+			effective.vdoWss = entry.vdoWss;
 			if (entry.vdoUrl != null && !entry.vdoUrl.isBlank()) {
 				effective.vdoUrl = entry.vdoUrl;
 			}
@@ -117,6 +131,20 @@ public class ModConfig {
 	public ServerEntry entryFor(String serverAddress) {
 		String key = normalize(serverAddress);
 		return servers.computeIfAbsent(key, k -> new ServerEntry());
+	}
+
+	/**
+	 * Clears the saved VDO.Ninja snapshot for the entry and marks setup as
+	 * not done. Called when the VDO.Ninja URL changes.
+	 */
+	public static void resetSnapshot(ServerEntry entry) {
+		entry.setupDone = false;
+		entry.vdoRoom = "";
+		entry.vdoPush = "";
+		entry.vdoView = "";
+		entry.vdoPassword = "";
+		entry.vdoHashedPw = "";
+		entry.vdoWss = "";
 	}
 
 	public int bridgePort() {

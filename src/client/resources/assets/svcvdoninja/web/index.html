@@ -25,8 +25,9 @@
 		padding: 18px;
 		margin-bottom: 16px;
 	}
+	.hidden { display: none; }
 	label { display: block; font-size: 0.85rem; color: #9aa3b5; margin: 10px 0 4px; }
-	input[type=text] {
+	input[type=text], input[type=password] {
 		width: 100%;
 		background: #12141a;
 		color: #e8eaf0;
@@ -35,7 +36,7 @@
 		padding: 10px;
 		font-size: 0.95rem;
 	}
-	input[type=text]:focus { outline: none; border-color: #5b8cff; }
+	input[type=text]:focus, input[type=password]:focus { outline: none; border-color: #5b8cff; }
 	.checks { display: flex; gap: 22px; margin-top: 12px; flex-wrap: wrap; }
 	.checks label { display: flex; align-items: center; gap: 8px; margin: 0; color: #e8eaf0; font-size: 0.9rem; }
 	button {
@@ -59,6 +60,13 @@
 	#speakers { margin-top: 10px; font-size: 0.9rem; line-height: 1.7; min-height: 1.2em; }
 	#speakers .talking { color: #2ea36b; font-weight: 600; }
 	.note { font-size: 0.8rem; color: #7d8698; margin-top: 10px; }
+	iframe {
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		border: none;
+		border-radius: 8px;
+		background: #12141a;
+	}
 	a { color: #5b8cff; }
 </style>
 </head>
@@ -66,9 +74,12 @@
 	<h1>SVC &harr; VDO.Ninja Bridge</h1>
 	<div class="sub">Streams your Simple Voice Chat microphone into VDO.Ninja and mirrors VDO.Ninja audio back into the game as a virtual microphone.</div>
 
-	<div class="card">
-		<label for="vdoUrl">VDO.Ninja URL for this server</label>
-		<input type="text" id="vdoUrl" placeholder="https://vdo.ninja/?room=yourroom&amp;push=...  (your room / director / push link)">
+	<div class="card" id="settingsCard">
+		<label for="vdoUrl">VDO.Ninja URL for this server (room, director, invite.cam or push link)</label>
+		<input type="text" id="vdoUrl" placeholder="https://vdo.ninja/?room=yourroom&amp;push=...  or  https://invite.cam/...">
+
+		<label for="roomPassword">Room password (only if the room is password protected and the link does not already include it)</label>
+		<input type="password" id="roomPassword" placeholder="Leave empty if your link already has the password">
 
 		<label for="displayName">Display name (shown in VDO.Ninja)</label>
 		<input type="text" id="displayName" placeholder="Your name">
@@ -79,11 +90,19 @@
 		</div>
 
 		<button id="save" class="secondary">Save settings</button>
+		<div class="note">The room, stream IDs, password and display name are parsed from your link and saved as a snapshot for this server. This is a one-time setup: after you click <b>I've joined</b> once, future joins connect automatically.</div>
+	</div>
+
+	<div class="card" id="embedCard">
+		<label>VDO.Ninja room (embedded)</label>
+		<iframe id="vdoEmbed" allow="camera; microphone; display-capture; autoplay; clipboard-write" referrerpolicy="no-referrer"></iframe>
+		<div class="note">Set your room up in this embed (or in a separate tab). The bridge reads the connection details from your link, so you do not need to keep the VDO.Ninja page open afterwards.</div>
 	</div>
 
 	<div class="card">
 		<button id="join">I've joined</button>
-		<div class="note">1. Save your settings &middot; 2. Make sure your VDO.Ninja room is set up &middot; 3. Click <b>I've joined</b> to bridge the audio. Keep this tab open while you play.</div>
+		<button id="toggleSettings" class="secondary hidden">Settings</button>
+		<div class="note" id="modeNote">1. Paste your VDO.Ninja link &middot; 2. Set up your room in the embed above &middot; 3. Click <b>I've joined</b>. Keep this tab open while you play.</div>
 		<div id="speakers"></div>
 	</div>
 
