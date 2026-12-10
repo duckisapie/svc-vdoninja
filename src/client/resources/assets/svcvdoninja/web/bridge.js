@@ -42,6 +42,7 @@ const state = {
 	vdo: null,
 	joined: false,
 	mode: "setup",
+	awaitingConfirm: false,
 	snapshot: { room: "", push: "", view: "", password: "", hashedPw: "", wss: "", setupDone: false },
 	config: { vdoUrl: "", displayName: "", micToVdo: true, vdoToMic: true },
 	// Outgoing SVC mic samples (Int16) waiting to be published.
@@ -109,7 +110,14 @@ function handleMessage(msg) {
 			applyMode();
 			updateEmbed();
 
-			if (state.mode === "auto") {
+			if (state.awaitingConfirm) {
+				state.awaitingConfirm = false;
+				if (state.mode === "auto") {
+					autoJoin();
+				} else {
+					setStatus(els.stSig, false, "no room/push ID found in the link - check Settings");
+				}
+			} else if (state.mode === "auto" && !state.joined) {
 				autoJoin();
 			}
 			break;
@@ -226,9 +234,24 @@ function parseVdoUrl(rawUrl) {
 	} catch (e) {
 		throw new Error("That VDO.Ninja URL is not valid.");
 	}
-	const params = parsed.searchParams;
-	const room = params.get("room") || params.get("r") || "";
-	const password = params.get("password") || params.get("pw") || params.get("pass") || "";
+	const params = new URLSearchParams(parsed.search);
+	// VDO.Ninja also accepts params after the '#' (used to hide passwords).
+	const hash = parsed.hash || "";
+	if (hash.length > 1 && hash.includes("=")) {
+		for (const [key, value] of new URLSearchParams(hash.substring(1))) {
+			if (!params.has(key)) params.set(key, value);
+		}
+	}
+	const room = params.get("room") || params.get("r") || params.get("director") || "";
+	let password = params.get("password") || params.get("pw") || params.get("pass") || "";
+	// Bare fragment = password placed after the '#' (VDO.Ninja style).
+	if (!password && hash.length > 1 && !hash.includes("=")) {
+		try {
+			password = decodeURIComponent(hash.substring(1));
+		} catch (e) {
+			password = hash.substring(1);
+		}
+	}
 	const hashedPw = params.get("hashedpw") || params.get("hpw") || "";
 	const push = params.get("push") || params.get("p") || params.get("pushid") || "";
 	const view = params.get("view") || params.get("v") || params.get("viewid") || "";
@@ -236,12 +259,15 @@ function parseVdoUrl(rawUrl) {
 	if (wss && !wss.startsWith("wss://") && !wss.startsWith("ws://")) {
 		wss = "wss://" + wss;
 	}
-	// Obfuscated/path-style links like https://invite.cam/abcd1234
+	// Path-style links: https://invite.cam/abcd1234 or https://vdo.ninja/director/abcd
 	let pathRoom = room;
 	if (!pathRoom && !push && !view) {
-		const segment = parsed.pathname.replace(/^\/+|\/+$/g, "");
-		if (segment && !segment.includes(".") && segment.length <= 64) {
-			pathRoom = segment;
+		const segments = parsed.pathname.split("/").filter((s) => s.length > 0);
+		const dirIndex = segments.findIndex((s) => s.toLowerCase() === "director");
+		if (dirIndex >= 0 && segments[dirIndex + 1]) {
+			pathRoom = segments[dirIndex + 1];
+		} else if (segments.length === 1 && !segments[0].includes(".") && segments[0].length <= 128) {
+			pathRoom = segments[0];
 		}
 	}
 	if (!pathRoom && !view && !push) {
@@ -480,17 +506,18 @@ function leave() {
 	renderSpeakers();
 }
 
-els.join.addEventListener("click", async () => {
+els.join.addEventListener("click", () => {
 	if (state.mode === "setup" && !state.joined) {
-		// Confirm the one-time setup: persist the snapshot, then bridge audio.
-		const target = syncSnapshot();
-		if (!hasConnectionTarget(target)) {
-			alert("Please paste a valid VDO.Ninja room link first.");
-			return;
-		}
+		// Confirm the one-time setup: persist the snapshot, then the mod
+		// answers with a fresh init that triggers the auto-join. The mod also
+		// parses the saved URL itself, so links entered via Mod Menu or
+		// /vdoninja url work even if this page never saw them.
+		state.awaitingConfirm = true;
 		send({ type: "setupDone" });
+		send({ type: "getInit" });
+		return;
 	}
-	await join();
+	join();
 });
 
 function autoJoin() {

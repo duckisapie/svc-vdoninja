@@ -101,18 +101,33 @@ public class BridgeSession {
 					sendInit();
 				}
 				case "snapshot" -> handleSnapshot(message);
-				case "setupDone" -> {
-					ModConfig.ServerEntry entry = ModConfig.get().entryFor(serverAddress);
-					entry.setupDone = true;
-					ModConfig.get().save();
-					BridgeManager.get().refreshEntry(serverAddress);
-					LOGGER.info("VDO.Ninja setup saved for {} - future joins will connect automatically", serverAddress);
-				}
+				case "setupDone" -> handleSetupDone();
+				case "getInit" -> sendInit();
 				default -> LOGGER.debug("Unknown bridge message type: {}", type);
 			}
 		} catch (Exception e) {
 			LOGGER.warn("Failed to handle bridge message", e);
 		}
+	}
+
+	private void handleSetupDone() {
+		ModConfig.ServerEntry entry = ModConfig.get().entryFor(serverAddress);
+		if (!VdoUrlParser.hasTarget(entry)) {
+			// The URL may have been set outside this page (Mod Menu config or
+			// /vdoninja url) - parse it here as a fallback.
+			VdoUrlParser.apply(entry, entry.vdoUrl);
+		}
+		if (VdoUrlParser.hasTarget(entry)) {
+			entry.setupDone = true;
+			ModConfig.get().save();
+			BridgeManager.get().refreshEntry(serverAddress);
+			LOGGER.info("VDO.Ninja setup saved for {} - future joins will connect automatically", serverAddress);
+		} else {
+			ModConfig.get().save();
+			BridgeManager.get().refreshEntry(serverAddress);
+			LOGGER.warn("VDO.Ninja setup not completed for {}: no room/push/view in URL", serverAddress);
+		}
+		sendInit();
 	}
 
 	private void handleSnapshot(JsonObject message) {
