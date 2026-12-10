@@ -61,6 +61,7 @@ public final class VdoUrlParser {
 		}
 		String hashedPw = first(params, "hashedpw", "hpw");
 		String wss = first(params, "wss2", "wss");
+		String group = first(params, "group", "groups", "grp");
 		if (wss != null && !wss.startsWith("ws://") && !wss.startsWith("wss://")) {
 			wss = "wss://" + wss;
 		}
@@ -89,6 +90,9 @@ public final class VdoUrlParser {
 		}
 		if (wss != null) {
 			entry.vdoWss = wss;
+		}
+		if (group != null) {
+			entry.vdoGroup = group;
 		}
 		return true;
 	}

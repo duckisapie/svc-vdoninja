@@ -87,6 +87,9 @@ public class BridgeSession {
 					if (message.has("displayName")) {
 						entry.displayName = message.get("displayName").getAsString();
 					}
+					if (message.has("vdoGroup")) {
+						entry.vdoGroup = message.get("vdoGroup").getAsString().trim();
+					}
 					if (message.has("micToVdo")) {
 						entry.micToVdo = message.get("micToVdo").getAsBoolean();
 					}
@@ -147,6 +150,7 @@ public class BridgeSession {
 		changed |= applyString(message, "password", value -> entry.vdoPassword = value, entry.vdoPassword);
 		changed |= applyString(message, "hashedPw", value -> entry.vdoHashedPw = value, entry.vdoHashedPw);
 		changed |= applyString(message, "wss", value -> entry.vdoWss = value, entry.vdoWss);
+		changed |= applyString(message, "group", value -> entry.vdoGroup = value, entry.vdoGroup);
 		if (changed) {
 			entry.setupDone = false;
 		}
@@ -189,6 +193,7 @@ public class BridgeSession {
 		init.addProperty("password", entry.vdoPassword == null ? "" : entry.vdoPassword);
 		init.addProperty("hashedPw", entry.vdoHashedPw == null ? "" : entry.vdoHashedPw);
 		init.addProperty("wss", entry.vdoWss == null ? "" : entry.vdoWss);
+		init.addProperty("group", BridgeManager.get().effectiveVdoGroup(entry));
 		sendJson(init.toString());
 	}
 

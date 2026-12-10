@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "svc-vdoninja-server",
+	"version": "${version}",
+	"name": "SVC <-> VDO.Ninja Server Bridge",
+	"description": "Server-side companion for the SVC <-> VDO.Ninja client bridge. Creates and manages the Simple Voice Chat group that mirrors the VDO.Ninja room's sub-group, so everyone in that group shares one voice channel with the Minecraft bridge.",
+	"authors": [
+		"duckisapie"
+	],
+	"contact": {
+		"homepage": "https://github.com/duckisapie/svc-vdoninja",
+		"sources": "https://github.com/duckisapie/svc-vdoninja"
+	},
+	"license": "MIT",
+	"icon": "assets/svcvdoninja-server/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"voicechat": [
+			"dev.ducki.svcvdoninja.server.SvcVdoNinjaServerPlugin"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": ">=26.3 <26.5",
+		"voicechat": "*"
+	}
+}

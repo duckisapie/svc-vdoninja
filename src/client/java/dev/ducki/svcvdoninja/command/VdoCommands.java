@@ -39,6 +39,17 @@ public final class VdoCommands {
 									feedback(context.getSource(), "VDO.Ninja display name set to '" + name + "'.");
 									return 1;
 								})))
+						.then(ClientCommands.literal("group")
+								.then(ClientCommands.argument("group", StringArgumentType.greedyString()).executes(context -> {
+									String group = StringArgumentType.getString(context, "group").trim();
+									entry(context.getSource()).vdoGroup = group;
+									ModConfig.get().save();
+									refresh(context.getSource());
+									feedback(context.getSource(), group.isEmpty()
+											? "VDO.Ninja group cleared - the bridge now follows your current voice group."
+											: "VDO.Ninja group set to '" + group + "'.");
+									return 1;
+								})))
 						.then(ClientCommands.literal("open").executes(context -> {
 							boolean ok = BridgeManager.get().openBridge();
 							feedback(context.getSource(), ok
@@ -61,6 +72,9 @@ public final class VdoCommands {
 							BridgeManager manager = BridgeManager.get();
 							feedback(context.getSource(), "Server: " + manager.getCurrentServer());
 							feedback(context.getSource(), "VDO.Ninja URL: " + (entry.vdoUrl.isBlank() ? "<not set>" : entry.vdoUrl));
+							feedback(context.getSource(), "VDO.Ninja group: " + (entry.vdoGroup == null || entry.vdoGroup.isBlank()
+									? "<follows your current voice group>"
+									: entry.vdoGroup));
 							feedback(context.getSource(), "Enabled: " + entry.enabled + ", auto-open: " + entry.autoOpen);
 							feedback(context.getSource(), "Bridge page: " + (manager.isBridgePageConnected() ? "connected" : "not connected")
 									+ ", joined: " + manager.isVdoJoined());

@@ -1,0 +1,70 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// Dedicated-server companion of the client mod. Runs the Simple Voice Chat
+// server plugin that creates/owns the voice group matching the VDO.Ninja
+// room's sub-group. Only needs the loader and Simple Voice Chat itself.
+
+def minecraftVersion = (project.findProperty('minecraft_version') ?: '26.4').toString()
+def simpleVoiceChatVersions = [
+		'26.3': 'fabric-2.6.27+26.3',
+		'26.4': 'fabric-2.6.27+26.4'
+]
+
+if (!simpleVoiceChatVersions.containsKey(minecraftVersion)) {
+	throw new GradleException("Unsupported minecraft_version '${minecraftVersion}'. Supported: ${simpleVoiceChatVersions.keySet()}")
+}
+def svcVersion = simpleVoiceChatVersions[minecraftVersion]
+
+version = "${project.mod_version}+${minecraftVersion}"
+group = project.maven_group
+
+base {
+	archivesName = 'svc-vdoninja-server'
+}
+
+repositories {
+	maven {
+		name = 'Modrinth'
+		url = 'https://api.modrinth.com/maven'
+		content {
+			includeGroup 'maven.modrinth'
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${minecraftVersion}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	implementation "maven.modrinth:simple-voice-chat:${svcVersion}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = Integer.parseInt(project.java_version)
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.toVersion(project.java_version)
+	targetCompatibility = JavaVersion.toVersion(project.java_version)
+}
+
+jar {
+	def archiveName = project.base.archivesName.get()
+
+	from("LICENSE") {
+		rename { "${it}_${archiveName}" }
+	}
+}

@@ -63,6 +63,7 @@ device is required — the "virtual microphone" is SVC's own
    - if the room is password protected and the link does not already contain
      the password, type it into the **room password** field,
    - set your **display name** (this is what VDO.Ninja shows for you),
+   - optionally set a **VDO.Ninja group** (see [Groups](#groups) below),
    - an **embed of the VDO.Ninja room** is shown below so you can set the room
      up without leaving the page; the page also scans it and saves whatever
      connection details it can (room ID, stream ID, display name),
@@ -99,6 +100,7 @@ URL resets the snapshot and setup runs again.
 | --- | --- |
 | `/vdoninja url <url>` | Set the VDO.Ninja URL for the current server |
 | `/vdoninja name <name>` | Set your VDO.Ninja display name |
+| `/vdoninja group <name>` | Set the VDO.Ninja group (empty = follow your current voice group) |
 | `/vdoninja open` | Open the bridge page |
 | `/vdoninja toggle` | Enable/disable the bridge for the current server |
 | `/vdoninja status` | Show the current bridge state |
@@ -107,7 +109,7 @@ Settings are stored per server in `config/svc-vdoninja.json`.
 
 ## Mod Menu
 
-With [Mod Menu](https://modrinth.com/mod/mod-menu) installed, open **Mods → SVC ⇄ VDO.Ninja Bridge → Configure** (gear/config button) to get a settings screen. It edits the current (or last connected) server's entry when one is known, otherwise the global defaults. It has fields for the VDO.Ninja URL and display name, toggles for auto-open browser / mic-to-VDO / VDO-to-mic / speaker HUD (and per-server enable), and an **Open bridge page in browser** button.
+With [Mod Menu](https://modrinth.com/mod/mod-menu) installed, open **Mods → SVC ⇄ VDO.Ninja Bridge → Configure** (gear/config button) to get a settings screen. It edits the current (or last connected) server's entry when one is known, otherwise the global defaults. It has fields for the VDO.Ninja URL, display name and group, toggles for auto-open browser / mic-to-VDO / VDO-to-mic / speaker HUD (and per-server enable), and an **Open bridge page in browser** button.
 
 ## Building
 
@@ -116,7 +118,30 @@ With [Mod Menu](https://modrinth.com/mod/mod-menu) installed, open **Mods → SV
 ./gradlew build -Pminecraft_version=26.3
 ```
 
-Jars land in `build/libs/`. Requires Java 25.
+Jars land in `build/libs/` (client mod) and `server/build/libs/` (server plugin). Requires Java 25.
+
+## Groups
+
+VDO.Ninja's sub-groups (`&group=`) let a room be split so that grouped guests only see and hear others in the same group. The bridge supports this on both sides of the connection:
+
+- **Joining a group:** the bridge announces itself in a VDO.Ninja group using the same mechanism the VDO.Ninja webpage uses. Pick a group with `/vdoninja group <name>`, the **VDO.Ninja group** field on the bridge page/Mod Menu screen, or a `&group=`/`&groups=` parameter in your VDO.Ninja URL. If nothing is configured, the bridge **follows your current voice chat group**: when you join an SVC group (for example the `VDO.Ninja` group created by the server plugin below), the bridge automatically joins the VDO.Ninja group with the same name.
+- **Audio isolation:** when a group is active, the bridge only mixes audio from peers that announced that same group; peers that are in another VDO.Ninja group are listed on the HUD but kept out of your virtual microphone. Ungrouped guests stay audible, matching VDO.Ninja's default handling of guests without a group.
+- **Cross-group audio** (`&groupaudio`) and other VDO.Ninja group settings keep working for the human participants in the room.
+
+## Server plugin (`svc-vdoninja-server`)
+
+Drop `svc-vdoninja-server-<version>.jar` into the **server's** `mods/` folder (together with Simple Voice Chat). It creates and manages a persistent Simple Voice Chat group - named `VDO.Ninja` by default - so the Minecraft side of the bridge has a real voice group to live in. Players who join that group share one voice channel with the VDO.Ninja room's group of the same name.
+
+Config lives in `config/svc-vdoninja-server.json`:
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `groupName` | `VDO.Ninja` | Name of the voice group (this is also the VDO.Ninja group name the client bridge uses) |
+| `groupPassword` | *(empty)* | Optional group password |
+| `hidden` | `false` | Hide the group from the voice chat group list |
+| `autoJoin` | `false` | Automatically move every joining player into the group |
+
+The plugin needs no configuration to work: install it, and the group exists. The client mod then automatically joins the VDO.Ninja room as that group (see [Groups](#groups)).
 
 ## Notes and limitations
 

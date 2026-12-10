@@ -26,6 +26,7 @@ public class VdoConfigScreen extends Screen {
 
 	private EditBox urlBox;
 	private EditBox nameBox;
+	private EditBox groupBox;
 
 	public VdoConfigScreen(Screen parent) {
 		super(Component.literal("SVC <-> VDO.Ninja Bridge Settings"));
@@ -72,6 +73,16 @@ public class VdoConfigScreen extends Screen {
 		this.nameBox.setHint(Component.literal("Display name shown in VDO.Ninja"));
 		this.addRenderableWidget(this.nameBox);
 
+		int toggleY = 100;
+		if (this.perServer) {
+			this.groupBox = new EditBox(this.font, left, 90, fieldWidth, 20, Component.literal("VDO.Ninja group"));
+			this.groupBox.setMaxLength(64);
+			this.groupBox.setValue(orEmpty(this.draft.vdoGroup));
+			this.groupBox.setHint(Component.literal("VDO.Ninja group (empty = follow your current voice group)"));
+			this.addRenderableWidget(this.groupBox);
+			toggleY = 130;
+		}
+
 		List<Button> toggles = new ArrayList<>();
 		if (this.perServer) {
 			toggles.add(toggle("Enabled for this server", () -> this.draft.enabled, v -> this.draft.enabled = v));
@@ -84,7 +95,7 @@ public class VdoConfigScreen extends Screen {
 				() -> ModConfig.get().defaults.headlessBrowser,
 				v -> ModConfig.get().defaults.headlessBrowser = v));
 
-		int y = 100;
+		int y = toggleY;
 		for (int i = 0; i < toggles.size(); i++) {
 			int column = i % 2;
 			int x = column == 0 ? centerX - 155 : centerX + 5;
@@ -135,6 +146,7 @@ public class VdoConfigScreen extends Screen {
 	private static void copyInto(ModConfig.ServerEntry from, ModConfig.ServerEntry to) {
 		to.vdoUrl = from.vdoUrl;
 		to.displayName = from.displayName;
+		to.vdoGroup = from.vdoGroup;
 		to.enabled = from.enabled;
 		to.autoOpen = from.autoOpen;
 		to.micToVdo = from.micToVdo;

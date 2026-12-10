@@ -3,6 +3,8 @@ package dev.ducki.svcvdoninja.bridge;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import de.maxhenkel.voicechat.api.Group;
+import de.maxhenkel.voicechat.api.VoicechatClientApi;
 import dev.ducki.svcvdoninja.config.ModConfig;
 import dev.ducki.svcvdoninja.util.BrowserUtil;
 import org.slf4j.Logger;
@@ -32,6 +34,7 @@ public class BridgeManager {
 	private volatile BridgeSession session;
 	private volatile Process headlessProcess;
 	private volatile boolean vdoJoined;
+	private volatile VoicechatClientApi clientApi;
 	private final String streamId = UUID.randomUUID().toString().substring(0, 8);
 
 	public static BridgeManager get() {
@@ -52,6 +55,37 @@ public class BridgeManager {
 
 	public BridgeServer getServer() {
 		return server;
+	}
+
+	/**
+	 * Remembers the Simple Voice Chat client API so the bridge can mirror the
+	 * player's current voice group as the VDO.Ninja group.
+	 */
+	public void onClientApi(VoicechatClientApi api, boolean connected) {
+		clientApi = connected ? api : null;
+	}
+
+	/**
+	 * The VDO.Ninja sub-group this connection joins: the configured group if
+	 * one is set, otherwise the name of the voice chat group the player is
+	 * currently in (so a server plugin's group automatically carries over).
+	 */
+	public String effectiveVdoGroup(ModConfig.ServerEntry activeEntry) {
+		if (activeEntry.vdoGroup != null && !activeEntry.vdoGroup.isBlank()) {
+			return activeEntry.vdoGroup.trim();
+		}
+		VoicechatClientApi api = clientApi;
+		if (api != null) {
+			try {
+				Group group = api.getGroup();
+				if (group != null && group.getName() != null && !group.getName().isBlank()) {
+					return group.getName().trim();
+				}
+			} catch (Exception e) {
+				LOGGER.debug("Failed to read current voice group", e);
+			}
+		}
+		return "";
 	}
 
 	public void refreshEntry(String serverAddress) {

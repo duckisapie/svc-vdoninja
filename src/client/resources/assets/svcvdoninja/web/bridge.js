@@ -17,6 +17,7 @@ const els = {
 	vdoUrl: document.getElementById("vdoUrl"),
 	roomPassword: document.getElementById("roomPassword"),
 	displayName: document.getElementById("displayName"),
+	vdoGroup: document.getElementById("vdoGroup"),
 	micToVdo: document.getElementById("micToVdo"),
 	vdoToMic: document.getElementById("vdoToMic"),
 	save: document.getElementById("save"),
@@ -43,8 +44,13 @@ const state = {
 	joined: false,
 	mode: "setup",
 	awaitingConfirm: false,
-	snapshot: { room: "", push: "", view: "", password: "", hashedPw: "", wss: "", setupDone: false },
+	snapshot: { room: "", push: "", view: "", password: "", hashedPw: "", wss: "", group: "", setupDone: false },
 	config: { vdoUrl: "", displayName: "", micToVdo: true, vdoToMic: true },
+	// VDO.Ninja sub-group this bridge joins ("" = no group).
+	group: "",
+	// Groups announced by each peer (uuid -> [groups]), learned from the
+	// VDO.Ninja info handshake (initial_group).
+	peerGroups: new Map(),
 	// Outgoing SVC mic samples (Int16) waiting to be published.
 	micQueue: [],
 	// Per-peer Int16 sample queues feeding the virtual microphone mix.
@@ -105,11 +111,13 @@ function handleMessage(msg) {
 			state.snapshot.hashedPw = msg.hashedPw || "";
 			state.snapshot.wss = msg.wss || "";
 			state.snapshot.setupDone = msg.setupDone === true;
+			state.group = msg.group || "";
 			state.mode = state.snapshot.setupDone ? "auto" : "setup";
 
 			if (!els.vdoUrl.value) els.vdoUrl.value = state.config.vdoUrl;
 			if (!els.displayName.value) els.displayName.value = state.config.displayName;
 			if (!els.roomPassword.value) els.roomPassword.value = state.snapshot.password;
+			if (!els.vdoGroup.value) els.vdoGroup.value = state.group;
 			els.micToVdo.checked = state.config.micToVdo;
 			els.vdoToMic.checked = state.config.vdoToMic;
 
@@ -151,6 +159,7 @@ function sendConfig() {
 		type: "config",
 		vdoUrl: els.vdoUrl.value.trim(),
 		displayName: els.displayName.value.trim(),
+		vdoGroup: els.vdoGroup.value.trim(),
 		micToVdo: els.micToVdo.checked,
 		vdoToMic: els.vdoToMic.checked,
 	});
@@ -258,6 +267,7 @@ function parseVdoUrl(rawUrl) {
 		}
 	}
 	const hashedPw = params.get("hashedpw") || params.get("hpw") || "";
+	const group = params.get("group") || params.get("groups") || params.get("grp") || "";
 	const push = params.get("push") || params.get("p") || params.get("pushid") || "";
 	const view = params.get("view") || params.get("v") || params.get("viewid") || "";
 	let wss = params.get("wss2") || params.get("wss") || "";
@@ -279,11 +289,19 @@ function parseVdoUrl(rawUrl) {
 		throw new Error("The VDO.Ninja URL has no room, push or view ID. " +
 			"Use a link like https://vdo.ninja/?room=myroom&push=mystream");
 	}
-	return { room: pathRoom, password, hashedPw, push, view, wss };
+	return { room: pathRoom, password, hashedPw, group, push, view, wss };
 }
 
 function manualPassword() {
 	return els.roomPassword.value.trim();
+}
+
+/**
+ * The VDO.Ninja sub-group to announce/join. A manual entry wins; otherwise
+ * the group computed by the mod (configured group or current voice group).
+ */
+function currentGroup() {
+	return els.vdoGroup.value.trim() || state.group;
 }
 
 /**
@@ -309,6 +327,7 @@ function syncSnapshot() {
 	state.snapshot.password = target.password || "";
 	state.snapshot.hashedPw = target.hashedPw || "";
 	state.snapshot.wss = target.wss || "";
+	state.snapshot.group = target.group || els.vdoGroup.value.trim();
 	send({
 		type: "snapshot",
 		vdoUrl: els.vdoUrl.value.trim(),
@@ -318,6 +337,7 @@ function syncSnapshot() {
 		password: state.snapshot.password,
 		hashedPw: state.snapshot.hashedPw,
 		wss: state.snapshot.wss,
+		group: state.snapshot.group,
 	});
 	return target;
 }
@@ -354,6 +374,7 @@ window.addEventListener("message", (event) => {
 			password: state.snapshot.password,
 			hashedPw: state.snapshot.hashedPw,
 			wss: state.snapshot.wss,
+			group: state.snapshot.group || els.vdoGroup.value.trim(),
 		});
 	}
 });
@@ -374,6 +395,7 @@ function currentTarget() {
 			room: state.snapshot.room,
 			password: manualPassword() || state.snapshot.password,
 			hashedPw: state.snapshot.hashedPw,
+			group: currentGroup() || state.snapshot.group,
 			push: state.snapshot.push,
 			view: state.snapshot.view,
 			wss: state.snapshot.wss,
@@ -420,6 +442,8 @@ async function join() {
 	const options = { salt: "vdo.ninja" };
 	if (target.wss) options.host = target.wss;
 	state.vdo = new VDONinjaSDK(options);
+	state.group = currentGroup() || target.group || "";
+	state.peerGroups.clear();
 
 	setStatus(els.stSig, false, "connecting...");
 	try {
@@ -436,7 +460,8 @@ async function join() {
 	}
 	if (target.room) {
 		const pwNote = target.password ? "" : (target.hashedPw ? " (link has hashed password)" : "");
-		setStatus(els.stSig, true, `room: ${target.room}${pwNote}`);
+		const groupNote = state.group ? ` - group: ${state.group}` : "";
+		setStatus(els.stSig, true, `room: ${target.room}${pwNote}${groupNote}`);
 	} else {
 		setStatus(els.stSig, true, "direct stream");
 	}
@@ -444,11 +469,30 @@ async function join() {
 	// Track incoming VDO.Ninja audio -> virtual microphone mix + talking state.
 	state.vdo.addEventListener("track", (event) => onPeerTrack(event, target));
 	state.vdo.addEventListener("datachannel", () => refreshPeerCount());
+	// Announce our VDO.Ninja group to every peer as soon as its data channel
+	// opens (mirrors what the VDO.Ninja webpage does with &group=).
+	state.vdo.addEventListener("dataChannelOpen", () => announceGroup());
+	// Learn each peer's groups from the VDO.Ninja info handshake.
+	state.vdo.addEventListener("peerInfo", (event) => {
+		const detail = event.detail || {};
+		const initial = detail.info && detail.info.initial_group;
+		const uuid = detail.uuid;
+		if (!uuid) return;
+		const groups = typeof initial === "string" && initial
+			? initial.split(",").map((g) => g.trim()).filter(Boolean)
+			: [];
+		state.peerGroups.set(uuid, groups);
+		const peer = state.peerQueues.get(uuid);
+		if (peer) {
+			peer.groups = groups;
+		}
+	});
 	state.vdo.addEventListener("disconnect", () => {
 		setStatus(els.stSig, false, "disconnected");
 		for (const peerId of state.peerQueues.keys()) {
 			state.peerQueues.delete(peerId);
 		}
+		state.peerGroups.clear();
 		renderSpeakers();
 	});
 
@@ -491,9 +535,25 @@ async function join() {
 	setStatus(els.stPub, true, `as "${label}"`);
 
 	state.joined = true;
+	announceGroup();
 	els.join.textContent = "Leave bridge";
 	els.join.classList.add("active");
 	send({ type: "joined" });
+}
+
+/**
+ * Tells every connected VDO.Ninja peer which group we are in. VDO.Ninja
+ * guests and the director use this to place the Minecraft bridge in the
+ * same sub-group UI/filtering as the room's other group members.
+ */
+function announceGroup() {
+	if (!state.vdo || !state.group) return;
+	try {
+		state.vdo.sendData({ group: state.group });
+	} catch (e) {
+		// Data channels may not be open yet; the dataChannelOpen listener
+		// re-announces to each new peer.
+	}
 }
 
 function leave() {
@@ -507,6 +567,7 @@ function leave() {
 	for (const peerId of state.peerQueues.keys()) {
 		state.peerQueues.delete(peerId);
 	}
+	state.peerGroups.clear();
 	setStatus(els.stSig, false, "not connected");
 	setStatus(els.stPub, false, "not publishing");
 	send({ type: "left" });
@@ -560,7 +621,7 @@ function onPeerTrack(event, target) {
 	const peerId = event.detail.UUID || event.detail.streamID || ("peer" + Math.random());
 	const label = event.detail.label || event.detail.displayName || event.detail.streamID || "VDO guest";
 
-	const peer = { label, queue: [], samples: 0, talking: false, level: 0, analyser: null };
+	const peer = { label, queue: [], samples: 0, talking: false, level: 0, analyser: null, groups: state.peerGroups.get(event.detail.UUID) || [] };
 	state.peerQueues.set(peerId, peer);
 
 	const src = state.audioCtx.createMediaStreamSource(stream);
@@ -615,6 +676,12 @@ setInterval(() => {
 	const mix = new Int16Array(FRAME);
 	let any = false;
 	for (const peer of state.peerQueues.values()) {
+		// Group isolation: when a group is active, peers that announced other
+		// groups are left out of the mix (peers with no group stay audible,
+		// matching VDO.Ninja's default handling of ungrouped guests).
+		if (state.group && peer.groups.length > 0 && !peer.groups.includes(state.group)) {
+			continue;
+		}
 		let taken = 0;
 		while (taken < FRAME && peer.queue.length > 0) {
 			const chunk = peer.queue[0];
@@ -661,7 +728,11 @@ setInterval(() => {
 function renderSpeakers() {
 	const parts = [];
 	for (const peer of state.peerQueues.values()) {
-		parts.push(peer.talking ? `<span class="talking">&#128064; ${escapeHtml(peer.label)}</span>` : escapeHtml(peer.label));
+		const excluded = state.group && peer.groups.length > 0 && !peer.groups.includes(state.group);
+		const cls = excluded ? ' class="othergroup"' : "";
+		parts.push(peer.talking
+			? `<span class="talking"${cls}>&#128064; ${escapeHtml(peer.label)}</span>`
+			: `<span${cls}>${escapeHtml(peer.label)}</span>`);
 	}
 	els.speakers.innerHTML = parts.length ? "<b>In room:</b> " + parts.join(" &middot; ") : "";
 	refreshPeerCount();

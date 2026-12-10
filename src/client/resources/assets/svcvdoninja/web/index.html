@@ -58,6 +58,7 @@
 	.ok { color: #2ea36b; }
 	.bad { color: #ff6b6b; }
 	#speakers { margin-top: 10px; font-size: 0.9rem; line-height: 1.7; min-height: 1.2em; }
+	#speakers .othergroup { color: #7d8698; }
 	#speakers .talking { color: #2ea36b; font-weight: 600; }
 	.note { font-size: 0.8rem; color: #7d8698; margin-top: 10px; }
 	iframe {
@@ -84,13 +85,16 @@
 		<label for="displayName">Display name (shown in VDO.Ninja)</label>
 		<input type="text" id="displayName" placeholder="Your name">
 
+		<label for="vdoGroup">VDO.Ninja group (optional - puts the Minecraft bridge in a sub-group so it only mixes audio from that group)</label>
+		<input type="text" id="vdoGroup" placeholder="Leave empty to follow your current voice chat group">
+
 		<div class="checks">
 			<label><input type="checkbox" id="micToVdo"> SVC mic &rarr; VDO.Ninja</label>
 			<label><input type="checkbox" id="vdoToMic"> VDO.Ninja &rarr; virtual mic</label>
 		</div>
 
 		<button id="save" class="secondary">Save settings</button>
-		<div class="note">The room, stream IDs, password and display name are parsed from your link and saved as a snapshot for this server. You never have to do this again for this server.</div>
+		<div class="note">The room, stream IDs, password, display name and group are parsed from your link and saved as a snapshot for this server. You never have to do this again for this server.</div>
 	</div>
 
 	<div class="card" id="embedCard">

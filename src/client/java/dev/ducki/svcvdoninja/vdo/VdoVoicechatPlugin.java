@@ -27,8 +27,10 @@ public class VdoVoicechatPlugin implements VoicechatPlugin {
 
 	@Override
 	public void registerEvents(EventRegistration registration) {
-		registration.registerEvent(ClientVoicechatConnectionEvent.class, event ->
-				BridgeManager.get().onVoicechatConnection(event.isConnected(), ServerNames.currentServer()));
+		registration.registerEvent(ClientVoicechatConnectionEvent.class, event -> {
+			BridgeManager.get().onClientApi(event.getVoicechat(), event.isConnected());
+			BridgeManager.get().onVoicechatConnection(event.isConnected(), ServerNames.currentServer());
+		});
 
 		registration.registerEvent(ClientSoundEvent.class, event -> {
 			if (event.getRawAudio() != null && event.getRawAudio().length > 0) {
