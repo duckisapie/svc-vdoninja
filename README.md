@@ -75,13 +75,14 @@ device is required — the "virtual microphone" is SVC's own
 
 Once setup is done for a server, that's it. Any time you boot up the game and
 join that server, the mod starts the bridge **with no visible browser tab at
-all**: it launches a headless (invisible) Chrome/Edge/Brave/Chromium process in
+all**: it launches a headless (invisible) Chrome/Edge/Firefox/Brave/Chromium process in
 the background that connects from the saved snapshot — same room, same
 password, same display name, same stream ID. No setup, no buttons, no window.
 When you leave the server, the mod stops that process again.
 
-This needs a Chromium-based browser installed (Chrome, Edge, Brave or
-Chromium — nearly every PC has one of these). If none is found, or the page
+This needs a Chromium- or Gecko-based browser installed (Chrome, Edge,
+Firefox, Brave or Chromium — nearly every PC has one of these). Firefox runs
+with its own throwaway profile and autoplay allowed. If none is found, or the page
 doesn't connect within a few seconds, the mod falls back to opening the page
 visibly. You can also turn headless mode off with the **Headless browser (no
 tab)** toggle in the Mod Menu config screen, or open the page visibly any time
@@ -121,7 +122,8 @@ Jars land in `build/libs/`. Requires Java 25.
   so it transmits only while your SVC mic is live (voice activation triggered
   or push-to-talk held). This is by design — it keeps SVC's moderation,
   muting and group behavior in control.
-- The WebRTC audio path always runs inside a Chromium-based browser process.
+- The WebRTC audio path always runs inside a browser process (headless by
+  default; Chrome, Edge, Firefox, Brave and Chromium are detected).
   By default that process is headless (invisible, managed by the mod); if you
   disable headless mode, the bridge page must stay open in a visible tab
   instead. Setup, however, only happens once per server.
