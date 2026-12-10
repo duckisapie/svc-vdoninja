@@ -27,6 +27,7 @@ public class ModConfig {
 		public boolean micToVdo = true;
 		public boolean vdoToMic = true;
 		public boolean hud = true;
+		public boolean headlessBrowser = true;
 	}
 
 	public static class ServerEntry {

@@ -30,6 +30,7 @@ public class BridgeManager {
 	private volatile ModConfig.ServerEntry entry = new ModConfig.ServerEntry();
 	private volatile String currentServer = "unknown";
 	private volatile BridgeSession session;
+	private volatile Process headlessProcess;
 	private volatile boolean vdoJoined;
 	private final String streamId = UUID.randomUUID().toString().substring(0, 8);
 
@@ -80,21 +81,65 @@ public class BridgeManager {
 			LOGGER.info("Auto-open disabled for {} - open the bridge with /vdoninja open", currentServer);
 			return;
 		}
-		openBridge();
+		openBridge(true);
 	}
 
 	/**
 	 * Starts the local bridge server (if needed) and opens the bridge page in
-	 * the default browser.
+	 * the default browser (visible).
 	 */
 	public boolean openBridge() {
+		return openBridge(false);
+	}
+
+	/**
+	 * Starts the local bridge server (if needed) and loads the bridge page.
+	 * With headless=true the page runs in an invisible browser process so the
+	 * player gets no browser tab at all; if that fails or the page does not
+	 * connect, a visible browser is opened as a fallback.
+	 */
+	public boolean openBridge(boolean headless) {
 		int port = ModConfig.get().bridgePort();
 		if (!server.start(port)) {
 			return false;
 		}
 		refreshEntry(currentServer);
 		String url = "http://127.0.0.1:" + port + "/?server=" + URLEncoder.encode(currentServer, StandardCharsets.UTF_8);
+		if (headless && ModConfig.get().defaults.headlessBrowser) {
+			stopHeadlessProcess();
+			Process process = BrowserUtil.launchHeadless(url);
+			if (process != null) {
+				headlessProcess = process;
+				scheduleHeadlessFallback(url);
+				return true;
+			}
+			LOGGER.info("No headless browser available - opening the bridge page visibly instead");
+		}
 		return BrowserUtil.open(url);
+	}
+
+	private void scheduleHeadlessFallback(String url) {
+		Thread fallback = new Thread(() -> {
+			try {
+				Thread.sleep(12000);
+			} catch (InterruptedException e) {
+				return;
+			}
+			if (session == null) {
+				LOGGER.info("Headless bridge page did not connect - opening visibly as fallback");
+				BrowserUtil.open(url);
+			}
+		}, "svc-vdoninja-headless-fallback");
+		fallback.setDaemon(true);
+		fallback.start();
+	}
+
+	private void stopHeadlessProcess() {
+		Process process = headlessProcess;
+		headlessProcess = null;
+		if (process != null) {
+			process.destroy();
+		}
 	}
 
 	public void onSessionOpened(BridgeSession newSession, String query) {
@@ -126,6 +171,7 @@ public class BridgeManager {
 			current.close();
 		}
 		session = null;
+		stopHeadlessProcess();
 		vdoJoined = false;
 		speakers.clear();
 		server.stop();

@@ -80,6 +80,9 @@ public class VdoConfigScreen extends Screen {
 		toggles.add(toggle("Mic to VDO.Ninja", () -> this.draft.micToVdo, v -> this.draft.micToVdo = v));
 		toggles.add(toggle("VDO.Ninja to mic", () -> this.draft.vdoToMic, v -> this.draft.vdoToMic = v));
 		toggles.add(toggle("Speaker HUD", () -> this.draft.hud, v -> this.draft.hud = v));
+		toggles.add(toggle("Headless browser (no tab)",
+				() -> ModConfig.get().defaults.headlessBrowser,
+				v -> ModConfig.get().defaults.headlessBrowser = v));
 
 		int y = 100;
 		for (int i = 0; i < toggles.size(); i++) {
