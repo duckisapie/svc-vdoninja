@@ -16,6 +16,9 @@
 		],
 		"voicechat": [
 			"dev.ducki.svcvdoninja.vdo.VdoVoicechatPlugin"
+		],
+		"modmenu": [
+			"dev.ducki.svcvdoninja.ModMenuIntegration"
 		]
 	},
 	"depends": {
@@ -24,5 +27,8 @@
 		"minecraft": ">=26.3 <26.5",
 		"java": ">=25",
 		"voicechat": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
 	}
 }
