@@ -133,6 +133,14 @@ public class BridgeSession {
 	private void handleSnapshot(JsonObject message) {
 		ModConfig.ServerEntry entry = ModConfig.get().entryFor(serverAddress);
 		boolean changed = false;
+		if (message.has("vdoUrl")) {
+			String newUrl = message.get("vdoUrl").getAsString();
+			if (!newUrl.equals(entry.vdoUrl == null ? "" : entry.vdoUrl)) {
+				ModConfig.resetSnapshot(entry);
+				changed = true;
+			}
+			entry.vdoUrl = newUrl;
+		}
 		changed |= applyString(message, "room", value -> entry.vdoRoom = value, entry.vdoRoom);
 		changed |= applyString(message, "push", value -> entry.vdoPush = value, entry.vdoPush);
 		changed |= applyString(message, "view", value -> entry.vdoView = value, entry.vdoView);
@@ -142,8 +150,10 @@ public class BridgeSession {
 		if (changed) {
 			entry.setupDone = false;
 		}
-		ModConfig.get().save();
-		BridgeManager.get().refreshEntry(serverAddress);
+		if (VdoUrlParser.hasTarget(entry)) {
+			ModConfig.get().save();
+			BridgeManager.get().refreshEntry(serverAddress);
+		}
 	}
 
 	private static boolean applyString(JsonObject message, String key, java.util.function.Consumer<String> setter, String current) {

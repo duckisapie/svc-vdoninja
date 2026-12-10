@@ -70,6 +70,12 @@ function connectWs() {
 	ws.onclose = () => {
 		setStatus(els.stWs, false, "disconnected");
 		state.ws = null;
+		if (state.joined) {
+			// The audio bridge died with the socket; re-init after reconnect
+			// will rejoin automatically.
+			state.joined = false;
+			setStatus(els.stPub, false, "not publishing");
+		}
 		setTimeout(connectWs, 2000);
 	};
 	ws.onerror = () => setStatus(els.stWs, false, "error");
@@ -158,10 +164,9 @@ function applyMode() {
 	if (state.mode === "auto") {
 		els.settingsCard.classList.add("hidden");
 		els.embedCard.classList.add("hidden");
-		els.join.classList.add("hidden");
 		els.toggleSettings.classList.remove("hidden");
 		els.toggleSettings.textContent = "Settings";
-		els.modeNote.innerHTML = "Setup already done for this server - the bridge connects automatically. Keep this tab open while you play.";
+		els.modeNote.innerHTML = "One-time setup done - the bridge connects by itself every time you join this server. Nothing to click; you can leave this tab in the background while you play.";
 	} else {
 		els.settingsCard.classList.remove("hidden");
 		els.join.classList.remove("hidden");
@@ -306,6 +311,7 @@ function syncSnapshot() {
 	state.snapshot.wss = target.wss || "";
 	send({
 		type: "snapshot",
+		vdoUrl: els.vdoUrl.value.trim(),
 		room: state.snapshot.room,
 		push: state.snapshot.push,
 		view: state.snapshot.view,
@@ -339,9 +345,10 @@ window.addEventListener("message", (event) => {
 		sendConfig();
 	}
 	if (touched) {
-		send({
-			type: "snapshot",
-			room: state.snapshot.room,
+	send({
+		type: "snapshot",
+		vdoUrl: els.vdoUrl.value.trim(),
+		room: state.snapshot.room,
 			push: state.snapshot.push,
 			view: state.snapshot.view,
 			password: state.snapshot.password,
@@ -506,15 +513,24 @@ function leave() {
 	renderSpeakers();
 }
 
-els.join.addEventListener("click", () => {
+els.join.addEventListener("click", async () => {
 	if (state.mode === "setup" && !state.joined) {
-		// Confirm the one-time setup: persist the snapshot, then the mod
-		// answers with a fresh init that triggers the auto-join. The mod also
-		// parses the saved URL itself, so links entered via Mod Menu or
-		// /vdoninja url work even if this page never saw them.
+		// Confirm the one-time setup. Persist whatever the page can parse
+		// right now (plus the raw URL - the mod parses it too as a fallback),
+		// then start the bridge immediately for instant feedback. The mod's
+		// init reply flips the page into auto mode.
 		state.awaitingConfirm = true;
+		setStatus(els.stSig, true, "saving setup...");
+		sendConfig();
+		const target = syncSnapshot();
 		send({ type: "setupDone" });
-		send({ type: "getInit" });
+		if (hasConnectionTarget(target)) {
+			await join();
+		} else {
+			// Page could not parse the link - the mod will parse the saved
+			// URL itself and answer with an init that starts the bridge.
+			send({ type: "getInit" });
+		}
 		return;
 	}
 	join();
