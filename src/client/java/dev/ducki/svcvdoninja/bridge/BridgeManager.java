@@ -81,7 +81,9 @@ public class BridgeManager {
 			LOGGER.info("Auto-open disabled for {} - open the bridge with /vdoninja open", currentServer);
 			return;
 		}
-		openBridge(true);
+		// Setup needs a visible page; the invisible headless browser is only
+		// used once the one-time setup snapshot exists.
+		openBridge(!active.setupDone);
 	}
 
 	/**

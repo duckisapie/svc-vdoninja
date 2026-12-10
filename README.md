@@ -52,8 +52,10 @@ device is required — the "virtual microphone" is SVC's own
 1. Install the mod together with [Simple Voice Chat](https://modrinth.com/mod/simple-voice-chat)
    and [Fabric API](https://modrinth.com/mod/fabric-api).
 2. Join the server you want to bridge. If the server has a VDO.Ninja URL
-   configured and auto-open is enabled, the bridge page opens automatically;
-   otherwise run `/vdoninja open`.
+   configured and auto-open is enabled, the bridge page opens automatically —
+   **setup always opens visibly**, the invisible headless browser is only used
+   after setup is done. You can also run `/vdoninja open`, or use the **Open
+   bridge page in browser** button in the Mod Menu config screen.
 3. On the bridge page (setup mode):
    - paste your **VDO.Ninja URL** — a room link like
      `https://vdo.ninja/?room=myroom&push=mystream`, your director link, or an
