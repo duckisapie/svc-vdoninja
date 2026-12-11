@@ -23,4 +23,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: svc-vdoninja-${{ matrix.minecraft }}
-          path: build/libs/*.jar
+          path: |
+            build/libs/*.jar
+            server/build/libs/*.jar
+            paper/build/libs/*.jar

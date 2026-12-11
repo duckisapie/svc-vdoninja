@@ -87,6 +87,9 @@ public class BridgeSession {
 					if (message.has("displayName")) {
 						entry.displayName = message.get("displayName").getAsString();
 					}
+					if (message.has("vdoGroup")) {
+						entry.vdoGroup = message.get("vdoGroup").getAsString().trim();
+					}
 					if (message.has("micToVdo")) {
 						entry.micToVdo = message.get("micToVdo").getAsBoolean();
 					}
@@ -101,13 +104,8 @@ public class BridgeSession {
 					sendInit();
 				}
 				case "snapshot" -> handleSnapshot(message);
-				case "setupDone" -> {
-					ModConfig.ServerEntry entry = ModConfig.get().entryFor(serverAddress);
-					entry.setupDone = true;
-					ModConfig.get().save();
-					BridgeManager.get().refreshEntry(serverAddress);
-					LOGGER.info("VDO.Ninja setup saved for {} - future joins will connect automatically", serverAddress);
-				}
+				case "setupDone" -> handleSetupDone();
+				case "getInit" -> sendInit();
 				default -> LOGGER.debug("Unknown bridge message type: {}", type);
 			}
 		} catch (Exception e) {
@@ -115,20 +113,51 @@ public class BridgeSession {
 		}
 	}
 
+	private void handleSetupDone() {
+		ModConfig.ServerEntry entry = ModConfig.get().entryFor(serverAddress);
+		if (!VdoUrlParser.hasTarget(entry)) {
+			// The URL may have been set outside this page (Mod Menu config or
+			// /vdoninja url) - parse it here as a fallback.
+			VdoUrlParser.apply(entry, entry.vdoUrl);
+		}
+		if (VdoUrlParser.hasTarget(entry)) {
+			entry.setupDone = true;
+			ModConfig.get().save();
+			BridgeManager.get().refreshEntry(serverAddress);
+			LOGGER.info("VDO.Ninja setup saved for {} - future joins will connect automatically", serverAddress);
+		} else {
+			ModConfig.get().save();
+			BridgeManager.get().refreshEntry(serverAddress);
+			LOGGER.warn("VDO.Ninja setup not completed for {}: no room/push/view in URL", serverAddress);
+		}
+		sendInit();
+	}
+
 	private void handleSnapshot(JsonObject message) {
 		ModConfig.ServerEntry entry = ModConfig.get().entryFor(serverAddress);
 		boolean changed = false;
+		if (message.has("vdoUrl")) {
+			String newUrl = message.get("vdoUrl").getAsString();
+			if (!newUrl.equals(entry.vdoUrl == null ? "" : entry.vdoUrl)) {
+				ModConfig.resetSnapshot(entry);
+				changed = true;
+			}
+			entry.vdoUrl = newUrl;
+		}
 		changed |= applyString(message, "room", value -> entry.vdoRoom = value, entry.vdoRoom);
 		changed |= applyString(message, "push", value -> entry.vdoPush = value, entry.vdoPush);
 		changed |= applyString(message, "view", value -> entry.vdoView = value, entry.vdoView);
 		changed |= applyString(message, "password", value -> entry.vdoPassword = value, entry.vdoPassword);
 		changed |= applyString(message, "hashedPw", value -> entry.vdoHashedPw = value, entry.vdoHashedPw);
 		changed |= applyString(message, "wss", value -> entry.vdoWss = value, entry.vdoWss);
+		changed |= applyString(message, "group", value -> entry.vdoGroup = value, entry.vdoGroup);
 		if (changed) {
 			entry.setupDone = false;
 		}
-		ModConfig.get().save();
-		BridgeManager.get().refreshEntry(serverAddress);
+		if (VdoUrlParser.hasTarget(entry)) {
+			ModConfig.get().save();
+			BridgeManager.get().refreshEntry(serverAddress);
+		}
 	}
 
 	private static boolean applyString(JsonObject message, String key, java.util.function.Consumer<String> setter, String current) {
@@ -164,6 +193,7 @@ public class BridgeSession {
 		init.addProperty("password", entry.vdoPassword == null ? "" : entry.vdoPassword);
 		init.addProperty("hashedPw", entry.vdoHashedPw == null ? "" : entry.vdoHashedPw);
 		init.addProperty("wss", entry.vdoWss == null ? "" : entry.vdoWss);
+		init.addProperty("group", BridgeManager.get().effectiveVdoGroup(entry));
 		sendJson(init.toString());
 	}
 

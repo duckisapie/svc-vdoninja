@@ -27,6 +27,7 @@ public class ModConfig {
 		public boolean micToVdo = true;
 		public boolean vdoToMic = true;
 		public boolean hud = true;
+		public boolean headlessBrowser = true;
 	}
 
 	public static class ServerEntry {
@@ -44,6 +45,7 @@ public class ModConfig {
 		public String vdoPassword = "";
 		public String vdoHashedPw = "";
 		public String vdoWss = "";
+		public String vdoGroup = "";
 	}
 
 	private static ModConfig instance;
@@ -115,6 +117,7 @@ public class ModConfig {
 			effective.vdoPassword = entry.vdoPassword;
 			effective.vdoHashedPw = entry.vdoHashedPw;
 			effective.vdoWss = entry.vdoWss;
+			effective.vdoGroup = entry.vdoGroup;
 			if (entry.vdoUrl != null && !entry.vdoUrl.isBlank()) {
 				effective.vdoUrl = entry.vdoUrl;
 			}
@@ -145,6 +148,7 @@ public class ModConfig {
 		entry.vdoPassword = "";
 		entry.vdoHashedPw = "";
 		entry.vdoWss = "";
+		entry.vdoGroup = "";
 	}
 
 	public int bridgePort() {

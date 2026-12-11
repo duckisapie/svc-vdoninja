@@ -3,6 +3,8 @@ package dev.ducki.svcvdoninja.bridge;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import de.maxhenkel.voicechat.api.Group;
+import de.maxhenkel.voicechat.api.VoicechatClientApi;
 import dev.ducki.svcvdoninja.config.ModConfig;
 import dev.ducki.svcvdoninja.util.BrowserUtil;
 import org.slf4j.Logger;
@@ -30,7 +32,9 @@ public class BridgeManager {
 	private volatile ModConfig.ServerEntry entry = new ModConfig.ServerEntry();
 	private volatile String currentServer = "unknown";
 	private volatile BridgeSession session;
+	private volatile Process headlessProcess;
 	private volatile boolean vdoJoined;
+	private volatile VoicechatClientApi clientApi;
 	private final String streamId = UUID.randomUUID().toString().substring(0, 8);
 
 	public static BridgeManager get() {
@@ -51,6 +55,37 @@ public class BridgeManager {
 
 	public BridgeServer getServer() {
 		return server;
+	}
+
+	/**
+	 * Remembers the Simple Voice Chat client API so the bridge can mirror the
+	 * player's current voice group as the VDO.Ninja group.
+	 */
+	public void onClientApi(VoicechatClientApi api, boolean connected) {
+		clientApi = connected ? api : null;
+	}
+
+	/**
+	 * The VDO.Ninja sub-group this connection joins: the configured group if
+	 * one is set, otherwise the name of the voice chat group the player is
+	 * currently in (so a server plugin's group automatically carries over).
+	 */
+	public String effectiveVdoGroup(ModConfig.ServerEntry activeEntry) {
+		if (activeEntry.vdoGroup != null && !activeEntry.vdoGroup.isBlank()) {
+			return activeEntry.vdoGroup.trim();
+		}
+		VoicechatClientApi api = clientApi;
+		if (api != null) {
+			try {
+				Group group = api.getGroup();
+				if (group != null && group.getName() != null && !group.getName().isBlank()) {
+					return group.getName().trim();
+				}
+			} catch (Exception e) {
+				LOGGER.debug("Failed to read current voice group", e);
+			}
+		}
+		return "";
 	}
 
 	public void refreshEntry(String serverAddress) {
@@ -80,21 +115,67 @@ public class BridgeManager {
 			LOGGER.info("Auto-open disabled for {} - open the bridge with /vdoninja open", currentServer);
 			return;
 		}
-		openBridge();
+		// Setup needs a visible page; the invisible headless browser is only
+		// used once the one-time setup snapshot exists.
+		openBridge(!active.setupDone);
 	}
 
 	/**
 	 * Starts the local bridge server (if needed) and opens the bridge page in
-	 * the default browser.
+	 * the default browser (visible).
 	 */
 	public boolean openBridge() {
+		return openBridge(false);
+	}
+
+	/**
+	 * Starts the local bridge server (if needed) and loads the bridge page.
+	 * With headless=true the page runs in an invisible browser process so the
+	 * player gets no browser tab at all; if that fails or the page does not
+	 * connect, a visible browser is opened as a fallback.
+	 */
+	public boolean openBridge(boolean headless) {
 		int port = ModConfig.get().bridgePort();
 		if (!server.start(port)) {
 			return false;
 		}
 		refreshEntry(currentServer);
 		String url = "http://127.0.0.1:" + port + "/?server=" + URLEncoder.encode(currentServer, StandardCharsets.UTF_8);
+		if (headless && ModConfig.get().defaults.headlessBrowser) {
+			stopHeadlessProcess();
+			Process process = BrowserUtil.launchHeadless(url);
+			if (process != null) {
+				headlessProcess = process;
+				scheduleHeadlessFallback(url);
+				return true;
+			}
+			LOGGER.info("No headless browser available - opening the bridge page visibly instead");
+		}
 		return BrowserUtil.open(url);
+	}
+
+	private void scheduleHeadlessFallback(String url) {
+		Thread fallback = new Thread(() -> {
+			try {
+				Thread.sleep(12000);
+			} catch (InterruptedException e) {
+				return;
+			}
+			if (session == null) {
+				LOGGER.info("Headless bridge page did not connect - opening visibly as fallback");
+				BrowserUtil.open(url);
+			}
+		}, "svc-vdoninja-headless-fallback");
+		fallback.setDaemon(true);
+		fallback.start();
+	}
+
+	private void stopHeadlessProcess() {
+		Process process = headlessProcess;
+		headlessProcess = null;
+		if (process != null) {
+			process.destroy();
+		}
 	}
 
 	public void onSessionOpened(BridgeSession newSession, String query) {
@@ -126,6 +207,7 @@ public class BridgeManager {
 			current.close();
 		}
 		session = null;
+		stopHeadlessProcess();
 		vdoJoined = false;
 		speakers.clear();
 		server.stop();

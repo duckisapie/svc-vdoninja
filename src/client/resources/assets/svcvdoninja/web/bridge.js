@@ -17,6 +17,7 @@ const els = {
 	vdoUrl: document.getElementById("vdoUrl"),
 	roomPassword: document.getElementById("roomPassword"),
 	displayName: document.getElementById("displayName"),
+	vdoGroup: document.getElementById("vdoGroup"),
 	micToVdo: document.getElementById("micToVdo"),
 	vdoToMic: document.getElementById("vdoToMic"),
 	save: document.getElementById("save"),
@@ -42,12 +43,20 @@ const state = {
 	vdo: null,
 	joined: false,
 	mode: "setup",
-	snapshot: { room: "", push: "", view: "", password: "", hashedPw: "", wss: "", setupDone: false },
+	awaitingConfirm: false,
+	snapshot: { room: "", push: "", view: "", password: "", hashedPw: "", wss: "", group: "", setupDone: false },
 	config: { vdoUrl: "", displayName: "", micToVdo: true, vdoToMic: true },
+	// VDO.Ninja sub-group this bridge joins ("" = no group).
+	group: "",
+	// Groups announced by each peer (uuid -> [groups]), learned from the
+	// VDO.Ninja info handshake (initial_group).
+	peerGroups: new Map(),
 	// Outgoing SVC mic samples (Int16) waiting to be published.
 	micQueue: [],
 	// Per-peer Int16 sample queues feeding the virtual microphone mix.
 	peerQueues: new Map(), // peerId -> {label, queue:[Int16Array...], samples}
+	// Stream IDs we have already requested to view (subscribe) in the room.
+	viewed: new Set(),
 	audioCtx: null,
 	publishDest: null,
 };
@@ -69,6 +78,12 @@ function connectWs() {
 	ws.onclose = () => {
 		setStatus(els.stWs, false, "disconnected");
 		state.ws = null;
+		if (state.joined) {
+			// The audio bridge died with the socket; re-init after reconnect
+			// will rejoin automatically.
+			state.joined = false;
+			setStatus(els.stPub, false, "not publishing");
+		}
 		setTimeout(connectWs, 2000);
 	};
 	ws.onerror = () => setStatus(els.stWs, false, "error");
@@ -98,18 +113,27 @@ function handleMessage(msg) {
 			state.snapshot.hashedPw = msg.hashedPw || "";
 			state.snapshot.wss = msg.wss || "";
 			state.snapshot.setupDone = msg.setupDone === true;
+			state.group = msg.group || "";
 			state.mode = state.snapshot.setupDone ? "auto" : "setup";
 
 			if (!els.vdoUrl.value) els.vdoUrl.value = state.config.vdoUrl;
 			if (!els.displayName.value) els.displayName.value = state.config.displayName;
 			if (!els.roomPassword.value) els.roomPassword.value = state.snapshot.password;
+			if (!els.vdoGroup.value) els.vdoGroup.value = state.group;
 			els.micToVdo.checked = state.config.micToVdo;
 			els.vdoToMic.checked = state.config.vdoToMic;
 
 			applyMode();
 			updateEmbed();
 
-			if (state.mode === "auto") {
+			if (state.awaitingConfirm) {
+				state.awaitingConfirm = false;
+				if (state.mode === "auto") {
+					autoJoin();
+				} else {
+					setStatus(els.stSig, false, "no room/push ID found in the link - check Settings");
+				}
+			} else if (state.mode === "auto" && !state.joined) {
 				autoJoin();
 			}
 			break;
@@ -137,6 +161,7 @@ function sendConfig() {
 		type: "config",
 		vdoUrl: els.vdoUrl.value.trim(),
 		displayName: els.displayName.value.trim(),
+		vdoGroup: els.vdoGroup.value.trim(),
 		micToVdo: els.micToVdo.checked,
 		vdoToMic: els.vdoToMic.checked,
 	});
@@ -150,10 +175,9 @@ function applyMode() {
 	if (state.mode === "auto") {
 		els.settingsCard.classList.add("hidden");
 		els.embedCard.classList.add("hidden");
-		els.join.classList.add("hidden");
 		els.toggleSettings.classList.remove("hidden");
 		els.toggleSettings.textContent = "Settings";
-		els.modeNote.innerHTML = "Setup already done for this server - the bridge connects automatically. Keep this tab open while you play.";
+		els.modeNote.innerHTML = "One-time setup done - the bridge connects by itself every time you join this server. Nothing to click; you can leave this tab in the background while you play.";
 	} else {
 		els.settingsCard.classList.remove("hidden");
 		els.join.classList.remove("hidden");
@@ -226,33 +250,74 @@ function parseVdoUrl(rawUrl) {
 	} catch (e) {
 		throw new Error("That VDO.Ninja URL is not valid.");
 	}
-	const params = parsed.searchParams;
-	const room = params.get("room") || params.get("r") || "";
-	const password = params.get("password") || params.get("pw") || params.get("pass") || "";
+	const params = new URLSearchParams(parsed.search);
+	// VDO.Ninja also accepts params after the '#' (used to hide passwords).
+	const hash = parsed.hash || "";
+	if (hash.length > 1 && hash.includes("=")) {
+		for (const [key, value] of new URLSearchParams(hash.substring(1))) {
+			if (!params.has(key)) params.set(key, value);
+		}
+	}
+	const room = params.get("room") || params.get("r") || params.get("director") || "";
+	let password = decodePasswordValue(params.get("password") || params.get("pw") || params.get("pass"));
+	// Bare fragment = password placed after the '#' (VDO.Ninja style).
+	if (!password && hash.length > 1 && !hash.includes("=")) {
+		try {
+			password = decodeURIComponent(hash.substring(1));
+		} catch (e) {
+			password = hash.substring(1);
+		}
+	}
 	const hashedPw = params.get("hashedpw") || params.get("hpw") || "";
+	const group = params.get("group") || params.get("groups") || params.get("grp") || "";
 	const push = params.get("push") || params.get("p") || params.get("pushid") || "";
 	const view = params.get("view") || params.get("v") || params.get("viewid") || "";
 	let wss = params.get("wss2") || params.get("wss") || "";
 	if (wss && !wss.startsWith("wss://") && !wss.startsWith("ws://")) {
 		wss = "wss://" + wss;
 	}
-	// Obfuscated/path-style links like https://invite.cam/abcd1234
+	// Path-style links: https://invite.cam/abcd1234 or https://vdo.ninja/director/abcd
 	let pathRoom = room;
 	if (!pathRoom && !push && !view) {
-		const segment = parsed.pathname.replace(/^\/+|\/+$/g, "");
-		if (segment && !segment.includes(".") && segment.length <= 64) {
-			pathRoom = segment;
+		const segments = parsed.pathname.split("/").filter((s) => s.length > 0);
+		const dirIndex = segments.findIndex((s) => s.toLowerCase() === "director");
+		if (dirIndex >= 0 && segments[dirIndex + 1]) {
+			pathRoom = segments[dirIndex + 1];
+		} else if (segments.length === 1 && !segments[0].includes(".") && segments[0].length <= 128) {
+			pathRoom = segments[0];
 		}
 	}
 	if (!pathRoom && !view && !push) {
 		throw new Error("The VDO.Ninja URL has no room, push or view ID. " +
 			"Use a link like https://vdo.ninja/?room=myroom&push=mystream");
 	}
-	return { room: pathRoom, password, hashedPw, push, view, wss };
+	return { room: pathRoom, password, hashedPw, group, push, view, wss };
+}
+
+/**
+ * VDO.Ninja decodes the password query value one extra time after the
+ * browser's own URL decoding; mirror that so the SDK gets the original
+ * password text and hashes the same room ID as the VDO.Ninja webpage.
+ */
+function decodePasswordValue(value) {
+	if (!value) return "";
+	try {
+		return decodeURIComponent(value);
+	} catch (e) {
+		return value;
+	}
 }
 
 function manualPassword() {
 	return els.roomPassword.value.trim();
+}
+
+/**
+ * The VDO.Ninja sub-group to announce/join. A manual entry wins; otherwise
+ * the group computed by the mod (configured group or current voice group).
+ */
+function currentGroup() {
+	return els.vdoGroup.value.trim() || state.group;
 }
 
 /**
@@ -278,14 +343,17 @@ function syncSnapshot() {
 	state.snapshot.password = target.password || "";
 	state.snapshot.hashedPw = target.hashedPw || "";
 	state.snapshot.wss = target.wss || "";
+	state.snapshot.group = target.group || els.vdoGroup.value.trim();
 	send({
 		type: "snapshot",
+		vdoUrl: els.vdoUrl.value.trim(),
 		room: state.snapshot.room,
 		push: state.snapshot.push,
 		view: state.snapshot.view,
 		password: state.snapshot.password,
 		hashedPw: state.snapshot.hashedPw,
 		wss: state.snapshot.wss,
+		group: state.snapshot.group,
 	});
 	return target;
 }
@@ -313,14 +381,16 @@ window.addEventListener("message", (event) => {
 		sendConfig();
 	}
 	if (touched) {
-		send({
-			type: "snapshot",
-			room: state.snapshot.room,
+	send({
+		type: "snapshot",
+		vdoUrl: els.vdoUrl.value.trim(),
+		room: state.snapshot.room,
 			push: state.snapshot.push,
 			view: state.snapshot.view,
 			password: state.snapshot.password,
 			hashedPw: state.snapshot.hashedPw,
 			wss: state.snapshot.wss,
+			group: state.snapshot.group || els.vdoGroup.value.trim(),
 		});
 	}
 });
@@ -341,6 +411,7 @@ function currentTarget() {
 			room: state.snapshot.room,
 			password: manualPassword() || state.snapshot.password,
 			hashedPw: state.snapshot.hashedPw,
+			group: currentGroup() || state.snapshot.group,
 			push: state.snapshot.push,
 			view: state.snapshot.view,
 			wss: state.snapshot.wss,
@@ -353,6 +424,23 @@ function currentTarget() {
 
 function hasConnectionTarget(target) {
 	return Boolean(target && (target.room || target.push || target.view));
+}
+
+/**
+ * Subscribes to another room member's stream so its audio reaches us.
+ * Joining a room only lists the other members' stream IDs - no media flows
+ * until each stream is explicitly viewed.
+ */
+async function viewRoomStream(streamId, uuid) {
+	if (!streamId || !state.vdo || state.viewed.has(streamId)) return;
+	const myUuid = state.vdo.state && state.vdo.state.uuid;
+	if (uuid && myUuid && uuid === myUuid) return;
+	state.viewed.add(streamId);
+	try {
+		await state.vdo.view(streamId, { audio: true, video: false });
+	} catch (e) {
+		state.viewed.delete(streamId);
+	}
 }
 
 async function join() {
@@ -387,6 +475,96 @@ async function join() {
 	const options = { salt: "vdo.ninja" };
 	if (target.wss) options.host = target.wss;
 	state.vdo = new VDONinjaSDK(options);
+	state.group = currentGroup() || target.group || "";
+	state.peerGroups.clear();
+	state.viewed.clear();
+
+	// All event listeners must be registered before connect()/joinRoom() -
+	// joinRoom only resolves after the room listing arrives, so a listener
+	// added later would miss it.
+	// Incoming VDO.Ninja audio -> virtual microphone mix + talking state.
+	state.vdo.addEventListener("track", (event) => onPeerTrack(event, target));
+	state.vdo.addEventListener("peerConnected", () => refreshPeerCount());
+	// Announce our VDO.Ninja group to every peer as soon as its data channel
+	// opens (mirrors what the VDO.Ninja webpage does with &group=).
+	state.vdo.addEventListener("dataChannelOpen", () => announceGroup());
+	// Room membership: joining a room lists the other members' stream IDs;
+	// view each one so their audio is actually delivered to us.
+	state.vdo.addEventListener("listing", (event) => {
+		const list = (event.detail && event.detail.list) || [];
+		for (const item of list) {
+			viewRoomStream(item.streamID, item.UUID || item.uuid);
+		}
+		if (target.room) {
+			const pwNote = target.password ? "" : (target.hashedPw ? " - link has a hashed password; if this is the wrong room, enter the room password in Settings" : "");
+			const groupNote = state.group ? ` - group: ${state.group}` : "";
+			setStatus(els.stSig, true, `room: ${target.room} - ${list.length} peer${list.length === 1 ? "" : "s"}${pwNote}${groupNote}`);
+		}
+	});
+	state.vdo.addEventListener("videoaddedtoroom", (event) => {
+		const detail = event.detail || {};
+		viewRoomStream(detail.streamID, detail.UUID || detail.uuid);
+	});
+	state.vdo.addEventListener("roomJoined", (event) => {
+		const roomName = (event.detail && event.detail.room) || target.room;
+		setStatus(els.stSig, true, `room: ${roomName} - joining peers...`);
+	});
+	// Learn each peer's display name and groups from the VDO.Ninja info
+	// handshake / group announcements.
+	state.vdo.addEventListener("peerInfo", (event) => {
+		const detail = event.detail || {};
+		const uuid = detail.uuid;
+		if (!uuid) return;
+		const info = detail.info || {};
+		const initial = info.initial_group;
+		const groups = typeof initial === "string" && initial
+			? initial.split(",").map((g) => g.trim()).filter(Boolean)
+			: [];
+		state.peerGroups.set(uuid, groups);
+		const peer = state.peerQueues.get(uuid);
+		if (peer) {
+			peer.groups = groups;
+			const label = info.label || info.displayName;
+			if (typeof label === "string" && label.trim()) {
+				peer.label = label.trim();
+				renderSpeakers();
+			}
+		}
+	});
+	state.vdo.addEventListener("dataReceived", (event) => {
+		const detail = event.detail || {};
+		const data = detail.data;
+		if (!data || typeof data !== "object" || typeof data.group !== "string") return;
+		const groups = data.group.split(",").map((g) => g.trim()).filter(Boolean);
+		state.peerGroups.set(detail.uuid, groups);
+		const peer = state.peerQueues.get(detail.uuid);
+		if (peer) {
+			peer.groups = groups;
+			renderSpeakers();
+		}
+	});
+	state.vdo.addEventListener("peerDisconnected", (event) => {
+		const uuid = event.detail && event.detail.uuid;
+		if (uuid && state.peerQueues.delete(uuid)) {
+			renderSpeakers();
+		}
+	});
+	state.vdo.addEventListener("disconnected", () => {
+		setStatus(els.stSig, false, "disconnected");
+		for (const peerId of Array.from(state.peerQueues.keys())) {
+			state.peerQueues.delete(peerId);
+		}
+		state.peerGroups.clear();
+		state.viewed.clear();
+		renderSpeakers();
+	});
+	state.vdo.addEventListener("error", (event) => {
+		const detail = event.detail || {};
+		const message = typeof detail === "string"
+			? detail
+			: (detail.error && detail.error.message) || detail.message || "unknown error";
+		setStatus(els.stSig, false, "error: " + message);
+	});
 
 	setStatus(els.stSig, false, "connecting...");
 	try {
@@ -401,23 +579,9 @@ async function join() {
 		setStatus(els.stSig, false, "failed: " + e.message);
 		return;
 	}
-	if (target.room) {
-		const pwNote = target.password ? "" : (target.hashedPw ? " (link has hashed password)" : "");
-		setStatus(els.stSig, true, `room: ${target.room}${pwNote}`);
-	} else {
+	if (!target.room) {
 		setStatus(els.stSig, true, "direct stream");
 	}
-
-	// Track incoming VDO.Ninja audio -> virtual microphone mix + talking state.
-	state.vdo.addEventListener("track", (event) => onPeerTrack(event, target));
-	state.vdo.addEventListener("datachannel", () => refreshPeerCount());
-	state.vdo.addEventListener("disconnect", () => {
-		setStatus(els.stSig, false, "disconnected");
-		for (const peerId of state.peerQueues.keys()) {
-			state.peerQueues.delete(peerId);
-		}
-		renderSpeakers();
-	});
 
 	// Publish the SVC microphone into the room as a silent-to-self WebRTC
 	// stream, labeled with the VDO.Ninja display name.
@@ -448,7 +612,10 @@ async function join() {
 	try {
 		await state.vdo.publish(state.publishDest.stream, {
 			room: target.room || undefined,
-			streamID: target.push || state.streamId,
+			// In a room, publish under our own stream ID so we never collide
+			// with the push ID from the user's link (which their own VDO.Ninja
+			// tab may already be publishing).
+			streamID: target.room ? state.streamId : (target.push || state.streamId),
 			label: label,
 		});
 	} catch (e) {
@@ -458,9 +625,25 @@ async function join() {
 	setStatus(els.stPub, true, `as "${label}"`);
 
 	state.joined = true;
+	announceGroup();
 	els.join.textContent = "Leave bridge";
 	els.join.classList.add("active");
 	send({ type: "joined" });
+}
+
+/**
+ * Tells every connected VDO.Ninja peer which group we are in. VDO.Ninja
+ * guests and the director use this to place the Minecraft bridge in the
+ * same sub-group UI/filtering as the room's other group members.
+ */
+function announceGroup() {
+	if (!state.vdo || !state.group) return;
+	try {
+		state.vdo.sendData({ group: state.group });
+	} catch (e) {
+		// Data channels may not be open yet; the dataChannelOpen listener
+		// re-announces to each new peer.
+	}
 }
 
 function leave() {
@@ -471,9 +654,11 @@ function leave() {
 		if (state.vdo) state.vdo.disconnect();
 	} catch (e) { /* ignore */ }
 	state.vdo = null;
-	for (const peerId of state.peerQueues.keys()) {
+	for (const peerId of Array.from(state.peerQueues.keys())) {
 		state.peerQueues.delete(peerId);
 	}
+	state.peerGroups.clear();
+	state.viewed.clear();
 	setStatus(els.stSig, false, "not connected");
 	setStatus(els.stPub, false, "not publishing");
 	send({ type: "left" });
@@ -482,15 +667,25 @@ function leave() {
 
 els.join.addEventListener("click", async () => {
 	if (state.mode === "setup" && !state.joined) {
-		// Confirm the one-time setup: persist the snapshot, then bridge audio.
+		// Confirm the one-time setup. Persist whatever the page can parse
+		// right now (plus the raw URL - the mod parses it too as a fallback),
+		// then start the bridge immediately for instant feedback. The mod's
+		// init reply flips the page into auto mode.
+		state.awaitingConfirm = true;
+		setStatus(els.stSig, true, "saving setup...");
+		sendConfig();
 		const target = syncSnapshot();
-		if (!hasConnectionTarget(target)) {
-			alert("Please paste a valid VDO.Ninja room link first.");
-			return;
-		}
 		send({ type: "setupDone" });
+		if (hasConnectionTarget(target)) {
+			await join();
+		} else {
+			// Page could not parse the link - the mod will parse the saved
+			// URL itself and answer with an init that starts the bridge.
+			send({ type: "getInit" });
+		}
+		return;
 	}
-	await join();
+	join();
 });
 
 function autoJoin() {
@@ -509,15 +704,16 @@ function autoJoin() {
 // ---------------------------------------------------------------------------
 
 function onPeerTrack(event, target) {
-	let stream = event.detail.stream;
-	if (!stream && event.detail.track) {
-		stream = new MediaStream([event.detail.track]);
+	const detail = event.detail || {};
+	let stream = (detail.streams && detail.streams[0]) || detail.stream || null;
+	if (!stream && detail.track) {
+		stream = new MediaStream([detail.track]);
 	}
 	if (!stream) return;
-	const peerId = event.detail.UUID || event.detail.streamID || ("peer" + Math.random());
-	const label = event.detail.label || event.detail.displayName || event.detail.streamID || "VDO guest";
+	const peerId = detail.uuid || detail.streamID || ("peer" + Math.random());
+	const label = detail.label || detail.displayName || detail.streamID || "VDO guest";
 
-	const peer = { label, queue: [], samples: 0, talking: false, level: 0, analyser: null };
+	const peer = { label, queue: [], samples: 0, talking: false, level: 0, analyser: null, groups: state.peerGroups.get(event.detail.UUID) || [] };
 	state.peerQueues.set(peerId, peer);
 
 	const src = state.audioCtx.createMediaStreamSource(stream);
@@ -572,6 +768,12 @@ setInterval(() => {
 	const mix = new Int16Array(FRAME);
 	let any = false;
 	for (const peer of state.peerQueues.values()) {
+		// Group isolation: when a group is active, peers that announced other
+		// groups are left out of the mix (peers with no group stay audible,
+		// matching VDO.Ninja's default handling of ungrouped guests).
+		if (state.group && peer.groups.length > 0 && !peer.groups.includes(state.group)) {
+			continue;
+		}
 		let taken = 0;
 		while (taken < FRAME && peer.queue.length > 0) {
 			const chunk = peer.queue[0];
@@ -618,7 +820,11 @@ setInterval(() => {
 function renderSpeakers() {
 	const parts = [];
 	for (const peer of state.peerQueues.values()) {
-		parts.push(peer.talking ? `<span class="talking">&#128064; ${escapeHtml(peer.label)}</span>` : escapeHtml(peer.label));
+		const excluded = state.group && peer.groups.length > 0 && !peer.groups.includes(state.group);
+		const cls = excluded ? ' class="othergroup"' : "";
+		parts.push(peer.talking
+			? `<span class="talking"${cls}>&#128064; ${escapeHtml(peer.label)}</span>`
+			: `<span${cls}>${escapeHtml(peer.label)}</span>`);
 	}
 	els.speakers.innerHTML = parts.length ? "<b>In room:</b> " + parts.join(" &middot; ") : "";
 	refreshPeerCount();

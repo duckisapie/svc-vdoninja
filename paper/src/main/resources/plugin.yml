@@ -1,0 +1,10 @@
+name: svc-vdoninja-paper
+version: "${version}"
+main: dev.ducki.svcvdoninja.paper.SvcVdoNinjaPaperPlugin
+api-version: "${minecraft_version}"
+description: Creates the Simple Voice Chat group that mirrors the VDO.Ninja room's group.
+authors:
+  - duckisapie
+website: https://github.com/duckisapie/svc-vdoninja
+depend:
+  - voicechat

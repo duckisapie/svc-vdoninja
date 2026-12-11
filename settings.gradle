@@ -10,3 +10,6 @@ pluginManagement {
 }
 
 rootProject.name = 'svc-vdoninja'
+
+include 'server'
+include 'paper'
