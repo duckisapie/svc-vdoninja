@@ -79,7 +79,7 @@
 		<label for="vdoUrl">VDO.Ninja URL for this server (room, director, invite.cam or push link)</label>
 		<input type="text" id="vdoUrl" placeholder="https://vdo.ninja/?room=yourroom&amp;push=...  or  https://invite.cam/...">
 
-		<label for="roomPassword">Room password (only if the room is password protected and the link does not already include it)</label>
+		<label for="roomPassword">Room password (type the real password for password-protected rooms - links with a hashed password can't be auto-joined without it)</label>
 		<input type="password" id="roomPassword" placeholder="Leave empty if your link already has the password">
 
 		<label for="displayName">Display name (shown in VDO.Ninja)</label>
@@ -100,13 +100,13 @@
 	<div class="card" id="embedCard">
 		<label>VDO.Ninja room (embedded)</label>
 		<iframe id="vdoEmbed" allow="camera; microphone; display-capture; autoplay; clipboard-write" referrerpolicy="no-referrer"></iframe>
-		<div class="note">Set your room up in this embed (or in a separate tab). The bridge reads the connection details from your link, so you do not need to keep the VDO.Ninja page open afterwards.</div>
+		<div class="note">This embed is only a preview of your room. The bridge does <b>not</b> use it to connect - it joins through the VDO.Ninja API directly, so any prompts shown here (add camera, password, display name) do not block or affect the bridge. You can close or ignore them.</div>
 	</div>
 
 	<div class="card">
 		<button id="join">I've joined</button>
 		<button id="toggleSettings" class="secondary hidden">Settings</button>
-		<div class="note" id="modeNote">1. Paste your VDO.Ninja link &middot; 2. Set up your room in the embed above &middot; 3. Click <b>I've joined</b>. This is one-time setup: after this, joining the server connects the bridge by itself - no buttons, no setup, no VDO tab.</div>
+		<div class="note" id="modeNote">1. Paste your VDO.Ninja link &middot; 2. Click <b>I've joined</b> - the bridge joins the room through the API, not through the embed, so prompts in the embed (camera, password, name) can be ignored. This is one-time setup: after this, joining the server connects the bridge by itself - no buttons, no setup, no VDO tab.</div>
 		<div id="speakers"></div>
 	</div>
 

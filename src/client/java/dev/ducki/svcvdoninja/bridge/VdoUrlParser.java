@@ -57,7 +57,12 @@ public final class VdoUrlParser {
 		String push = first(params, "push", "p", "pushid");
 		String view = first(params, "view", "v", "viewid");
 		if (password == null) {
-			password = first(params, "password", "pw", "pass");
+			String raw = first(params, "password", "pw", "pass");
+			// VDO.Ninja decodes the password query value one extra time after
+			// the initial URL decoding; mirror that so the SDK gets the
+			// original password text and hashes the same room ID as the
+			// VDO.Ninja webpage.
+			password = raw == null ? null : decodePassword(raw);
 		}
 		String hashedPw = first(params, "hashedpw", "hpw");
 		String wss = first(params, "wss2", "wss");
@@ -145,6 +150,14 @@ public final class VdoUrlParser {
 			}
 		}
 		return null;
+	}
+
+	private static String decodePassword(String value) {
+		try {
+			return URLDecoder.decode(URLDecoder.decode(value, StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+		} catch (IllegalArgumentException e) {
+			return decode(value);
+		}
 	}
 
 	private static String decode(String value) {
